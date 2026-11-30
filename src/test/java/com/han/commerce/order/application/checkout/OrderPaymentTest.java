@@ -1,13 +1,12 @@
 package com.han.commerce.order.application.checkout;
 
-import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.common.domain.Money;
+import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.coupon.domain.MemberCouponStatus;
 import com.han.commerce.coupon.infrastructure.persistence.MemberCouponJpaRepository;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmResult;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmStatus;
-import com.han.commerce.order.application.expiration.OrderExpirationService;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
@@ -41,9 +40,6 @@ class OrderPaymentTest extends IntegrationTestSupport {
 
     @Autowired
     private OrderPaymentSaga paymentConfirm;
-
-    @Autowired
-    private OrderExpirationService expirationService;
 
     @Autowired
     private OrderJpaRepository orderRepository;
@@ -132,6 +128,20 @@ class OrderPaymentTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("다른 회원의 주문은 PG를 호출하지 않고 거부한다")
+    void rejectsOtherMembersOrder() {
+        PlaceOrderResult placed = placeOrder();
+        Long otherMemberId = fixtures.member();
+        ConfirmPaymentCommand notMine =
+                new ConfirmPaymentCommand(otherMemberId, placed.orderNo(), "pay-key-1", placed.payAmount());
+
+        assertErrorCode(() -> paymentConfirm.confirm(notMine), ErrorCode.ORDER_ACCESS_DENIED);
+
+        assertThat(paymentGateway.callCount()).isEqualTo(0);
+        assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PENDING);
+    }
+
+    @Test
     @DisplayName("PG가 거절하면 주문은 FAILED가 되고 재고 예약, 쿠폰, 포인트가 돌아온다")
     void declinedIsCompensated() {
         PlaceOrderResult placed = placeOrder();
@@ -160,7 +170,7 @@ class OrderPaymentTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("PG 응답을 받지 못하면 아무것도 되돌리지 않고 결제 대기 상태로 둔다")
+    @DisplayName("PG 응답을 받지 못하면 아무것도 되돌리지 않고 결제 진행 중 상태로 둔다")
     void unknownIsNotCompensated() {
         PlaceOrderResult placed = placeOrder();
         paymentGateway.willTimeout();
@@ -170,7 +180,7 @@ class OrderPaymentTest extends IntegrationTestSupport {
         assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PENDING);
 
         Order order = findOrder(placed);
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYING);
         assertThat(paymentRepository.findByOrderId(order.getId()).orElseThrow().getStatus())
                 .isEqualTo(PaymentStatus.READY);
         assertThat(findStock().getReserved()).isEqualTo(2);

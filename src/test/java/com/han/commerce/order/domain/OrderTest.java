@@ -31,6 +31,12 @@ class OrderTest {
                 Money.of(3_000), Money.of(2_000), NOW, WINDOW);
     }
 
+    private Order payingOrder() {
+        Order order = pendingOrder();
+        order.startPayment(Money.of(20_000));
+        return order;
+    }
+
     @Test
     @DisplayName("주문을 만들면 금액이 계산되고 결제 대기 상태가 된다")
     void place() {
@@ -66,30 +72,49 @@ class OrderTest {
     }
 
     @Test
-    @DisplayName("결제를 시작하면 만료 대상에서 빠진다")
+    @DisplayName("본인 주문이 아니면 거절한다")
+    void validateOwner() {
+        Order order = pendingOrder();
+
+        order.validateOwner(MEMBER_ID);
+        assertErrorCode(() -> order.validateOwner(2L), ErrorCode.ORDER_ACCESS_DENIED);
+    }
+
+    @Test
+    @DisplayName("결제를 시작하면 결제 진행 중 상태가 되고 결제 기한이 사라진다")
     void startPayment() {
         Order order = pendingOrder();
 
-        order.startPayment(MEMBER_ID, Money.of(20_000));
+        order.startPayment(Money.of(20_000));
 
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYING);
+        assertThat(order.isPaying()).isTrue();
         assertThat(order.getExpiresAt()).isNull();
     }
 
     @Test
-    @DisplayName("본인이 아니거나 금액이 다르면 결제를 시작할 수 없다")
+    @DisplayName("금액이 다르면 결제를 시작할 수 없고 주문은 그대로다")
     void startPaymentRejected() {
         Order order = pendingOrder();
 
-        assertErrorCode(() -> order.startPayment(2L, Money.of(20_000)), ErrorCode.ORDER_ACCESS_DENIED);
-        assertErrorCode(() -> order.startPayment(MEMBER_ID, Money.of(100)), ErrorCode.PAYMENT_AMOUNT_MISMATCH);
+        assertErrorCode(() -> order.startPayment(Money.of(100)), ErrorCode.PAYMENT_AMOUNT_MISMATCH);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
         assertThat(order.getExpiresAt()).isEqualTo(NOW.plusMinutes(15));
+    }
+
+    @Test
+    @DisplayName("결제가 진행 중인 주문은 결제를 다시 시작할 수 없다")
+    void cannotStartPaymentTwice() {
+        Order order = payingOrder();
+
+        assertErrorCode(() -> order.startPayment(Money.of(20_000)), ErrorCode.PAYMENT_IN_PROGRESS);
     }
 
     @Test
     @DisplayName("승인 금액이 맞으면 결제 완료가 된다")
     void completePayment() {
-        Order order = pendingOrder();
+        Order order = payingOrder();
 
         order.completePayment(Money.of(20_000), NOW.plusMinutes(1));
 
@@ -98,9 +123,19 @@ class OrderTest {
     }
 
     @Test
+    @DisplayName("결제를 시작하지 않은 주문은 결제 완료나 실패로 끝낼 수 없다")
+    void cannotFinishPaymentThatNeverStarted() {
+        Order order = pendingOrder();
+
+        assertErrorCode(() -> order.completePayment(Money.of(20_000), NOW), ErrorCode.INVALID_ORDER_STATE);
+        assertErrorCode(() -> order.fail("카드 한도 초과"), ErrorCode.INVALID_ORDER_STATE);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+    }
+
+    @Test
     @DisplayName("이미 실패한 주문은 다시 실패 처리하거나 결제 완료할 수 없다")
     void failOnlyOnce() {
-        Order order = pendingOrder();
+        Order order = payingOrder();
         order.fail("카드 한도 초과");
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.FAILED);
@@ -122,12 +157,12 @@ class OrderTest {
     }
 
     @Test
-    @DisplayName("결제가 시작된 주문은 만료할 수 없다")
-    void cannotExpireAfterPaymentStarted() {
-        Order order = pendingOrder();
-        order.startPayment(MEMBER_ID, Money.of(20_000));
+    @DisplayName("결제가 진행 중인 주문은 만료할 수 없다")
+    void cannotExpireWhilePaying() {
+        Order order = payingOrder();
 
-        assertErrorCode(() -> order.expire(NOW.plusHours(1)), ErrorCode.ORDER_NOT_EXPIRED);
+        assertErrorCode(() -> order.expire(NOW.plusHours(1)), ErrorCode.PAYMENT_IN_PROGRESS);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYING);
     }
 
     @Test

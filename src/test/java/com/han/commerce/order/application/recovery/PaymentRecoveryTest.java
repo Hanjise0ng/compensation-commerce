@@ -168,7 +168,7 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
         RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
 
         assertThat(outcome).isEqualTo(RecoveryOutcome.POSTPONED);
-        assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAYING);
         assertThat(findStock().getReserved()).isEqualTo(2);
         OrderSaga saga = findSaga(placed);
         assertThat(saga.getStatus()).isEqualTo(SagaStatus.STARTED);
