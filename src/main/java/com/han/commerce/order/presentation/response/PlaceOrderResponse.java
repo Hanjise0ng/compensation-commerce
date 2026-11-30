@@ -18,8 +18,8 @@ public class PlaceOrderResponse {
     }
 
     public static PlaceOrderResponse from(PlaceOrderResult result) {
-        return new PlaceOrderResponse(result.getOrderNo(), result.getStatus().name(),
-                result.getPayAmount(), result.getExpiresAt());
+        return new PlaceOrderResponse(result.orderNo(), result.status().name(),
+                result.payAmount(), result.expiresAt());
     }
 
     public String getOrderNo() {

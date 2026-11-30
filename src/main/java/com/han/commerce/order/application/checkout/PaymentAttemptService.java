@@ -40,22 +40,22 @@ public class PaymentAttemptService {
 
     @Transactional
     public PaymentAttempt start(ConfirmPaymentCommand command) {
-        Order order = orderRepository.findByOrderNo(command.getOrderNo())
-                .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND, command.getOrderNo()));
+        Order order = orderRepository.findByOrderNo(command.orderNo())
+                .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND, command.orderNo()));
 
-        order.startPayment(command.getMemberId(), Money.of(command.getAmount()));
+        order.startPayment(command.memberId(), Money.of(command.amount()));
 
         if (sagaRepository.findByOrderId(order.getId()).isPresent()) {
             throw new DomainException(ErrorCode.PAYMENT_IN_PROGRESS, order.getOrderNo());
         }
 
-        paymentService.attempt(order.getId(), command.getPaymentKey());
+        paymentService.attempt(order.getId(), command.paymentKey());
 
         LocalDateTime now = clockHolder.now();
-        sagaRepository.save(OrderSaga.start(order.getId(), command.getPaymentKey(), now,
+        sagaRepository.save(OrderSaga.start(order.getId(), command.paymentKey(), now,
                 now.plus(recoveryPolicy.firstCheckDelay())));
 
-        return new PaymentAttempt(order.getId(), order.getOrderNo(), command.getPaymentKey(), order.getPayAmount());
+        return new PaymentAttempt(order.getId(), order.getOrderNo(), command.paymentKey(), order.getPayAmount());
     }
 
 }

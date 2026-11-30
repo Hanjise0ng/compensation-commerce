@@ -40,7 +40,7 @@ public class PaymentCancelCompensator {
 
         return switch (result) {
             case Canceled canceled -> {
-                compensationService.compensateCanceled(target.getOrderId(), canceled.canceledAt());
+                compensationService.compensateCanceled(target.orderId(), canceled.canceledAt());
                 yield RecoveryOutcome.CANCELED;
             }
             case CancelFailed failed -> sagaService.recordCancelFailure(sagaId, failed.reason());

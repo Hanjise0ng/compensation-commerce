@@ -49,7 +49,7 @@ public class OrderPlacementFacade {
 
     private Optional<PlaceOrderResult> findExisting(PlaceOrderCommand command) {
         return orderRepository
-                .findByMemberIdAndIdempotencyKey(command.getMemberId(), command.getIdempotencyKey())
+                .findByMemberIdAndIdempotencyKey(command.memberId(), command.idempotencyKey())
                 .map(PlaceOrderResult::from);
     }
 

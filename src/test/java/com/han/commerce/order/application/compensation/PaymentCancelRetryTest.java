@@ -61,11 +61,11 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
         product = fixtures.product("키보드", 10_000, 10);
         PlaceOrderResult placed = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), null, 0));
-        paymentGateway.willApproveAmount(placed.getPayAmount() - 1_000);
+        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
         paymentGateway.cancelWillFail("PG 점검 중");
-        paymentConfirm.confirm(new ConfirmPaymentCommand(memberId, placed.getOrderNo(), "pay-key-1",
-                placed.getPayAmount()));
-        return orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow().getId();
+        paymentConfirm.confirm(new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1",
+                placed.payAmount()));
+        return orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
     }
 
     private OrderSaga findSaga(Long orderId) {

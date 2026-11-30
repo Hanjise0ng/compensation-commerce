@@ -59,10 +59,10 @@ class ConfirmConcurrencyTest extends IntegrationTestSupport {
         Product product = fixtures.product("키보드", 10_000, 10);
         PlaceOrderResult placed = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), null, 0));
-        attemptService.start(new ConfirmPaymentCommand(memberId, placed.getOrderNo(), "pay-key-1",
-                placed.getPayAmount()));
-        Long orderId = orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow().getId();
-        Approved approved = new Approved("pay-key-1", Money.of(placed.getPayAmount()), "CARD", clock.now());
+        attemptService.start(new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1",
+                placed.payAmount()));
+        Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
+        Approved approved = new Approved("pay-key-1", Money.of(placed.payAmount()), "CARD", clock.now());
 
         int threads = 2;
         ExecutorService pool = Executors.newFixedThreadPool(threads);

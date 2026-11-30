@@ -80,11 +80,11 @@ class OrderPaymentTest extends IntegrationTestSupport {
     }
 
     private ConfirmPaymentCommand confirmCommand(PlaceOrderResult placed) {
-        return new ConfirmPaymentCommand(memberId, placed.getOrderNo(), "pay-key-1", placed.getPayAmount());
+        return new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1", placed.payAmount());
     }
 
     private Order findOrder(PlaceOrderResult placed) {
-        return orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow();
+        return orderRepository.findByOrderNo(placed.orderNo()).orElseThrow();
     }
 
     private Stock findStock() {
@@ -98,7 +98,7 @@ class OrderPaymentTest extends IntegrationTestSupport {
 
         PaymentConfirmResult result = paymentConfirm.confirm(confirmCommand(placed));
 
-        assertThat(result.getStatus()).isEqualTo(PaymentConfirmStatus.PAID);
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PAID);
         Order order = findOrder(placed);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(order.getPaidAt()).isNotNull();
@@ -123,7 +123,7 @@ class OrderPaymentTest extends IntegrationTestSupport {
     void amountMismatch() {
         PlaceOrderResult placed = placeOrder();
         ConfirmPaymentCommand tampered =
-                new ConfirmPaymentCommand(memberId, placed.getOrderNo(), "pay-key-1", 100);
+                new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1", 100);
 
         assertErrorCode(() -> paymentConfirm.confirm(tampered), ErrorCode.PAYMENT_AMOUNT_MISMATCH);
 
@@ -139,8 +139,8 @@ class OrderPaymentTest extends IntegrationTestSupport {
 
         PaymentConfirmResult result = paymentConfirm.confirm(confirmCommand(placed));
 
-        assertThat(result.getStatus()).isEqualTo(PaymentConfirmStatus.FAILED);
-        assertThat(result.getMessage()).isEqualTo("한도 초과");
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.FAILED);
+        assertThat(result.message()).isEqualTo("한도 초과");
 
         Order order = findOrder(placed);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.FAILED);
@@ -167,7 +167,7 @@ class OrderPaymentTest extends IntegrationTestSupport {
 
         PaymentConfirmResult result = paymentConfirm.confirm(confirmCommand(placed));
 
-        assertThat(result.getStatus()).isEqualTo(PaymentConfirmStatus.PENDING);
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PENDING);
 
         Order order = findOrder(placed);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);

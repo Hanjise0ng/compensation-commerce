@@ -83,11 +83,11 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     }
 
     private ConfirmPaymentCommand confirmCommand(PlaceOrderResult placed) {
-        return new ConfirmPaymentCommand(memberId, placed.getOrderNo(), "pay-key-1", placed.getPayAmount());
+        return new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1", placed.payAmount());
     }
 
     private Order findOrder(PlaceOrderResult placed) {
-        return orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow();
+        return orderRepository.findByOrderNo(placed.orderNo()).orElseThrow();
     }
 
     private OrderSaga findSaga(PlaceOrderResult placed) {
@@ -110,12 +110,12 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     @DisplayName("PG는 승인했는데 주문 확정이 실패하면 결제를 취소하고 자원을 돌려준다")
     void cancelsPaymentWhenConfirmFails() {
         PlaceOrderResult placed = placeOrder();
-        long approvedAmount = placed.getPayAmount() - 1_000;
+        long approvedAmount = placed.payAmount() - 1_000;
         paymentGateway.willApproveAmount(approvedAmount);
 
         PaymentConfirmResult result = paymentConfirm.confirm(confirmCommand(placed));
 
-        assertThat(result.getStatus()).isEqualTo(PaymentConfirmStatus.FAILED);
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.FAILED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(1);
         assertThat(paymentGateway.lastCanceledAmount()).isEqualTo(Money.of(approvedAmount));
 
@@ -141,7 +141,7 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
         paymentGateway.willTimeout();
         paymentConfirm.confirm(confirmCommand(placed));
         clock.advance(Duration.ofMinutes(1));
-        paymentGateway.inquiryWillFindApprovedAmount(placed.getPayAmount() - 1_000);
+        paymentGateway.inquiryWillFindApprovedAmount(placed.payAmount() - 1_000);
 
         RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
 
@@ -157,12 +157,12 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     @DisplayName("PG 취소가 실패하면 주문과 자원을 그대로 두고, 다음 시도에서 취소되면 마무리한다")
     void retriesCancelUntilItSucceeds() {
         PlaceOrderResult placed = placeOrder();
-        paymentGateway.willApproveAmount(placed.getPayAmount() - 1_000);
+        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
         paymentGateway.cancelWillFail("PG 점검 중");
 
         PaymentConfirmResult result = paymentConfirm.confirm(confirmCommand(placed));
 
-        assertThat(result.getStatus()).isEqualTo(PaymentConfirmStatus.PENDING);
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PENDING);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PENDING);
         assertThat(paymentStatus(placed)).isEqualTo(PaymentStatus.READY);
         assertThat(findRefund(placed).getStatus()).isEqualTo(RefundStatus.REQUESTED);

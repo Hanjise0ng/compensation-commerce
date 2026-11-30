@@ -17,15 +17,15 @@ public class OrderDetailResponse {
     private final List<Item> items;
 
     private OrderDetailResponse(OrderDetail detail) {
-        this.orderNo = detail.getOrderNo();
-        this.status = detail.getStatus().name();
-        this.totalAmount = detail.getTotalAmount();
-        this.discountAmount = detail.getDiscountAmount();
-        this.pointAmount = detail.getPointAmount();
-        this.payAmount = detail.getPayAmount();
-        this.orderedAt = detail.getOrderedAt();
-        this.expiresAt = detail.getExpiresAt();
-        this.items = detail.getItems().stream().map(Item::new).toList();
+        this.orderNo = detail.orderNo();
+        this.status = detail.status().name();
+        this.totalAmount = detail.totalAmount();
+        this.discountAmount = detail.discountAmount();
+        this.pointAmount = detail.pointAmount();
+        this.payAmount = detail.payAmount();
+        this.orderedAt = detail.orderedAt();
+        this.expiresAt = detail.expiresAt();
+        this.items = detail.items().stream().map(Item::new).toList();
     }
 
     public static OrderDetailResponse from(OrderDetail detail) {
@@ -76,10 +76,10 @@ public class OrderDetailResponse {
         private final int quantity;
 
         private Item(OrderDetail.Item item) {
-            this.productId = item.getProductId();
-            this.productName = item.getProductName();
-            this.unitPrice = item.getUnitPrice();
-            this.quantity = item.getQuantity();
+            this.productId = item.productId();
+            this.productName = item.productName();
+            this.unitPrice = item.unitPrice();
+            this.quantity = item.quantity();
         }
 
         public Long getProductId() {

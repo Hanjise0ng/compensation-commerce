@@ -56,13 +56,13 @@ class ConfirmFailureKindTest extends IntegrationTestSupport {
         Product product = fixtures.product("키보드", 10_000, 10);
         PlaceOrderResult placed = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), null, 0));
-        ConfirmPaymentCommand command = new ConfirmPaymentCommand(memberId, placed.getOrderNo(), "pay-key-1",
-                placed.getPayAmount());
+        ConfirmPaymentCommand command = new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1",
+                placed.payAmount());
         faultyStockService.failNextCommit();
 
         assertThatThrownBy(() -> paymentConfirm.confirm(command)).isInstanceOf(IllegalStateException.class);
 
-        Long orderId = orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow().getId();
+        Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
         assertThat(paymentGateway.callCount()).isEqualTo(1);
         assertThat(paymentGateway.cancelCount()).isEqualTo(0);
         assertThat(refundRepository.findByOrderId(orderId)).isEmpty();

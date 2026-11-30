@@ -81,11 +81,11 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
     }
 
     private ConfirmPaymentCommand confirmCommand(PlaceOrderResult placed) {
-        return new ConfirmPaymentCommand(memberId, placed.getOrderNo(), "pay-key-1", placed.getPayAmount());
+        return new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1", placed.payAmount());
     }
 
     private Order findOrder(PlaceOrderResult placed) {
-        return orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow();
+        return orderRepository.findByOrderNo(placed.orderNo()).orElseThrow();
     }
 
     private OrderSaga findSaga(PlaceOrderResult placed) {

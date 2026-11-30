@@ -48,9 +48,9 @@ public class PaymentRecoveryService {
 
         try {
             return switch (result) {
-                case Approved approved -> paymentFinisher.finish(target.getOrderId(), approved);
+                case Approved approved -> paymentFinisher.finish(target.orderId(), approved);
                 case Declined declined -> {
-                    compensationService.compensate(target.getOrderId(), declined.code(), declined.message());
+                    compensationService.compensate(target.orderId(), declined.code(), declined.message());
                     yield RecoveryOutcome.COMPENSATED;
                 }
                 case Unknown unknown -> {

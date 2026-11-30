@@ -57,9 +57,9 @@ class OrderPlacementTest extends IntegrationTestSupport {
         PlaceOrderResult result = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), memberCouponId, 2_000));
 
-        assertThat(result.getStatus()).isEqualTo(OrderStatus.PENDING);
-        assertThat(result.getPayAmount()).isEqualTo(15_000L);
-        assertThat(result.getExpiresAt()).isEqualTo(clock.now().plusMinutes(15));
+        assertThat(result.status()).isEqualTo(OrderStatus.PENDING);
+        assertThat(result.payAmount()).isEqualTo(15_000L);
+        assertThat(result.expiresAt()).isEqualTo(clock.now().plusMinutes(15));
 
         Stock stock = stockRepository.findByProductId(product.getId()).orElseThrow();
         assertThat(stock.getOnHand()).isEqualTo(10);
@@ -70,7 +70,7 @@ class OrderPlacementTest extends IntegrationTestSupport {
         assertThat(pointWalletRepository.findByMemberId(memberId).orElseThrow().getBalance())
                 .isEqualTo(Money.of(3_000));
 
-        Order order = orderRepository.findByOrderNo(result.getOrderNo()).orElseThrow();
+        Order order = orderRepository.findByOrderNo(result.orderNo()).orElseThrow();
         Payment payment = paymentRepository.findByOrderId(order.getId()).orElseThrow();
         assertThat(payment.getStatus()).isEqualTo(PaymentStatus.READY);
         assertThat(payment.getAmount()).isEqualTo(Money.of(15_000));
@@ -107,7 +107,7 @@ class OrderPlacementTest extends IntegrationTestSupport {
         PlaceOrderResult first = placementFacade.place(command);
         PlaceOrderResult second = placementFacade.place(command);
 
-        assertThat(second.getOrderNo()).isEqualTo(first.getOrderNo());
+        assertThat(second.orderNo()).isEqualTo(first.orderNo());
         assertThat(orderRepository.count()).isEqualTo(1L);
         assertThat(stockRepository.findByProductId(product.getId()).orElseThrow().getReserved()).isEqualTo(2);
     }
@@ -120,11 +120,11 @@ class OrderPlacementTest extends IntegrationTestSupport {
         PlaceOrderResult first = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 1)), null, 0));
 
-        orderNoGenerator.willGenerate(first.getOrderNo());
+        orderNoGenerator.willGenerate(first.orderNo());
         PlaceOrderResult second = placementFacade.place(new PlaceOrderCommand(memberId, "key-2",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 1)), null, 0));
 
-        assertThat(second.getOrderNo()).isNotEqualTo(first.getOrderNo());
+        assertThat(second.orderNo()).isNotEqualTo(first.orderNo());
         assertThat(orderRepository.count()).isEqualTo(2L);
         assertThat(stockRepository.findByProductId(product.getId()).orElseThrow().getReserved()).isEqualTo(2);
     }
@@ -137,7 +137,7 @@ class OrderPlacementTest extends IntegrationTestSupport {
         PlaceOrderResult first = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 1)), null, 0));
 
-        orderNoGenerator.willGenerate(first.getOrderNo(), first.getOrderNo());
+        orderNoGenerator.willGenerate(first.orderNo(), first.orderNo());
 
         assertErrorCode(() -> placementFacade.place(new PlaceOrderCommand(memberId, "key-2",
                         List.of(new PlaceOrderCommand.Item(product.getId(), 1)), null, 0)),

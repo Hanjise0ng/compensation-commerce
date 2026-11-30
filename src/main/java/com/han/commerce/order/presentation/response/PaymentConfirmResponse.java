@@ -15,7 +15,7 @@ public class PaymentConfirmResponse {
     }
 
     public static PaymentConfirmResponse from(PaymentConfirmResult result) {
-        return new PaymentConfirmResponse(result.getOrderNo(), result.getStatus().name(), result.getMessage());
+        return new PaymentConfirmResponse(result.orderNo(), result.status().name(), result.message());
     }
 
     public String getOrderNo() {
