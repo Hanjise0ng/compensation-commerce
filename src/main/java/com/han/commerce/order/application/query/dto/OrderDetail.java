@@ -22,10 +22,10 @@ public class OrderDetail {
     private OrderDetail(Order order) {
         this.orderNo = order.getOrderNo();
         this.status = order.getStatus();
-        this.totalAmount = order.getTotalAmount().getAmount();
-        this.discountAmount = order.getDiscountAmount().getAmount();
-        this.pointAmount = order.getPointAmount().getAmount();
-        this.payAmount = order.getPayAmount().getAmount();
+        this.totalAmount = order.getTotalAmount().amount();
+        this.discountAmount = order.getDiscountAmount().amount();
+        this.pointAmount = order.getPointAmount().amount();
+        this.payAmount = order.getPayAmount().amount();
         this.orderedAt = order.getOrderedAt();
         this.expiresAt = order.getExpiresAt();
         this.items = order.getItems().stream().map(Item::new).toList();
@@ -81,7 +81,7 @@ public class OrderDetail {
         private Item(OrderItem item) {
             this.productId = item.getProductId();
             this.productName = item.getProductName();
-            this.unitPrice = item.getUnitPrice().getAmount();
+            this.unitPrice = item.getUnitPrice().amount();
             this.quantity = item.getQuantity();
         }
 

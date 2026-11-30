@@ -21,7 +21,7 @@ public class PlaceOrderResult {
 
     public static PlaceOrderResult from(Order order) {
         return new PlaceOrderResult(order.getOrderNo(), order.getStatus(),
-                order.getPayAmount().getAmount(), order.getExpiresAt());
+                order.getPayAmount().amount(), order.getExpiresAt());
     }
 
     public String getOrderNo() {

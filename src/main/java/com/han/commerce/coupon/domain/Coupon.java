@@ -46,7 +46,7 @@ public class Coupon extends BaseEntity {
 
     public static Coupon fixed(String name, Money discount, Money minOrderAmount,
                                LocalDateTime validFrom, LocalDateTime validUntil) {
-        return create(name, DiscountType.FIXED, discount.getAmount(), minOrderAmount, null, validFrom, validUntil);
+        return create(name, DiscountType.FIXED, discount.amount(), minOrderAmount, null, validFrom, validUntil);
     }
 
     public static Coupon percent(String name, int percent, Money minOrderAmount, Money maxDiscountAmount,
@@ -54,7 +54,7 @@ public class Coupon extends BaseEntity {
         if (percent > 100) {
             throw new DomainException(ErrorCode.INVALID_COUPON, "할인율 " + percent);
         }
-        Long max = maxDiscountAmount == null ? null : maxDiscountAmount.getAmount();
+        Long max = maxDiscountAmount == null ? null : maxDiscountAmount.amount();
         return create(name, DiscountType.PERCENT, percent, minOrderAmount, max, validFrom, validUntil);
     }
 
@@ -83,12 +83,12 @@ public class Coupon extends BaseEntity {
         }
         long discount = switch (discountType) {
             case FIXED -> discountValue;
-            case PERCENT -> orderAmount.getAmount() * discountValue / 100;
+            case PERCENT -> orderAmount.amount() * discountValue / 100;
         };
         if (maxDiscountAmount != null) {
             discount = Math.min(discount, maxDiscountAmount);
         }
-        return Money.of(Math.min(discount, orderAmount.getAmount()));
+        return Money.of(Math.min(discount, orderAmount.amount()));
     }
 
     public Long getId() {
