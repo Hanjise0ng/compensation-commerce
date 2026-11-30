@@ -50,11 +50,11 @@ public class PaymentRecoveryService {
             return switch (result) {
                 case Approved approved -> paymentFinisher.finish(target.getOrderId(), approved);
                 case Declined declined -> {
-                    compensationService.compensate(target.getOrderId(), declined.getCode(), declined.getMessage());
+                    compensationService.compensate(target.getOrderId(), declined.code(), declined.message());
                     yield RecoveryOutcome.COMPENSATED;
                 }
                 case Unknown unknown -> {
-                    sagaService.postpone(sagaId, unknown.getReason());
+                    sagaService.postpone(sagaId, unknown.reason());
                     yield RecoveryOutcome.POSTPONED;
                 }
             };

@@ -38,8 +38,8 @@ public class OrderPaymentSaga {
         return switch (result) {
             case Approved approved -> toResult(attempt, paymentFinisher.finish(attempt.getOrderId(), approved));
             case Declined declined -> {
-                compensationService.compensate(attempt.getOrderId(), declined.getCode(), declined.getMessage());
-                yield PaymentConfirmResult.failed(attempt.getOrderNo(), declined.getMessage());
+                compensationService.compensate(attempt.getOrderId(), declined.code(), declined.message());
+                yield PaymentConfirmResult.failed(attempt.getOrderNo(), declined.message());
             }
             case Unknown unknown -> PaymentConfirmResult.pending(attempt.getOrderNo(), "결제 결과를 확인하고 있습니다.");
         };
