@@ -65,8 +65,8 @@ public class OrderPlacementService {
         Money discount = useCoupon(command, OrderItem.totalOf(items), now);
 
         Order order = orderRepository.save(Order.place(
-                orderNoGenerator.generate(), command.getIdempotencyKey(), command.getMemberId(), items,
-                command.getMemberCouponId(), discount, Money.of(command.getPointAmount()),
+                orderNoGenerator.generate(), command.idempotencyKey(), command.memberId(), items,
+                command.memberCouponId(), discount, Money.of(command.pointAmount()),
                 now, paymentWindow));
 
         stockService.reserve(order.getId(), order.quantityByProductId());
@@ -79,22 +79,22 @@ public class OrderPlacementService {
     }
 
     private List<OrderItem> createItems(PlaceOrderCommand command) {
-        List<Long> productIds = command.getItems().stream().map(PlaceOrderCommand.Item::getProductId).toList();
+        List<Long> productIds = command.items().stream().map(PlaceOrderCommand.Item::productId).toList();
         Map<Long, ProductInfo> products = productQueryService.getOnSaleProducts(productIds);
 
         List<OrderItem> items = new ArrayList<>();
-        for (PlaceOrderCommand.Item item : command.getItems()) {
-            ProductInfo product = products.get(item.getProductId());
-            items.add(OrderItem.of(product.getId(), product.getName(), product.getPrice(), item.getQuantity()));
+        for (PlaceOrderCommand.Item item : command.items()) {
+            ProductInfo product = products.get(item.productId());
+            items.add(OrderItem.of(product.id(), product.name(), product.price(), item.quantity()));
         }
         return items;
     }
 
     private Money useCoupon(PlaceOrderCommand command, Money orderAmount, LocalDateTime now) {
-        if (command.getMemberCouponId() == null) {
+        if (command.memberCouponId() == null) {
             return Money.ZERO;
         }
-        return couponService.use(command.getMemberCouponId(), command.getMemberId(), orderAmount, now);
+        return couponService.use(command.memberCouponId(), command.memberId(), orderAmount, now);
     }
 
 }

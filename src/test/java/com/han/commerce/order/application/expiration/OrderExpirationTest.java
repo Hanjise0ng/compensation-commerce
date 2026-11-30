@@ -61,7 +61,7 @@ class OrderExpirationTest extends IntegrationTestSupport {
 
         PlaceOrderResult result = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), memberCouponId, 2_000));
-        return orderRepository.findByOrderNo(result.getOrderNo()).orElseThrow().getId();
+        return orderRepository.findByOrderNo(result.orderNo()).orElseThrow().getId();
     }
 
     @Test

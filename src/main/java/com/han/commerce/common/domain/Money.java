@@ -6,21 +6,14 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 
 @Embeddable
-public class Money {
+public record Money(@Column(name = "amount", nullable = false) long amount) {
 
     public static final Money ZERO = new Money(0L);
 
-    @Column(name = "amount", nullable = false)
-    private long amount;
-
-    protected Money() {
-    }
-
-    private Money(long amount) {
+    public Money {
         if (amount < 0) {
             throw new DomainException(ErrorCode.INVALID_MONEY, String.valueOf(amount));
         }
-        this.amount = amount;
     }
 
     public static Money of(long amount) {
@@ -45,26 +38,6 @@ public class Money {
 
     public boolean isZero() {
         return amount == 0;
-    }
-
-    public long getAmount() {
-        return amount;
-    }
-
-    @Override
-    public boolean equals(Object o) {
-        if (this == o) {
-            return true;
-        }
-        if (!(o instanceof Money other)) {
-            return false;
-        }
-        return amount == other.amount;
-    }
-
-    @Override
-    public int hashCode() {
-        return Long.hashCode(amount);
     }
 
     @Override

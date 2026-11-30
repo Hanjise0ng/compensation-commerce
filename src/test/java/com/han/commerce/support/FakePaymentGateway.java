@@ -108,7 +108,7 @@ public class FakePaymentGateway implements PaymentGateway {
         if (scripted != null) {
             return scripted;
         }
-        return new Approved(request.getPaymentKey(), request.getAmount(), "CARD", clockHolder.now());
+        return new Approved(request.paymentKey(), request.amount(), "CARD", clockHolder.now());
     }
 
     @Override
@@ -117,13 +117,13 @@ public class FakePaymentGateway implements PaymentGateway {
         if (inquiryScripted != null) {
             return inquiryScripted;
         }
-        return new Approved(request.getPaymentKey(), request.getAmount(), "CARD", clockHolder.now());
+        return new Approved(request.paymentKey(), request.amount(), "CARD", clockHolder.now());
     }
 
     @Override
     public CancelResult cancel(PaymentCancelRequest request) {
         cancelCount.incrementAndGet();
-        lastCanceledAmount = request.getAmount();
+        lastCanceledAmount = request.amount();
         if (cancelFailure != null) {
             return new CancelFailed(cancelFailure);
         }

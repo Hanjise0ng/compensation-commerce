@@ -64,7 +64,7 @@ class CompensationConcurrencyTest extends IntegrationTestSupport {
         fixtures.pointWallet(memberId, 5_000);
         PlaceOrderResult placed = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), memberCouponId, 2_000));
-        Long orderId = orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow().getId();
+        Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
 
         int threads = 2;
         ExecutorService pool = Executors.newFixedThreadPool(threads);

@@ -35,13 +35,13 @@ public class OrderController {
     public ResponseEntity<PlaceOrderResponse> place(@LoginMember AuthenticatedMember member,
                                                     @RequestHeader("Idempotency-Key") String idempotencyKey,
                                                     @Valid @RequestBody PlaceOrderRequest request) {
-        PlaceOrderResult result = placementFacade.place(request.toCommand(member.getMemberId(), idempotencyKey));
+        PlaceOrderResult result = placementFacade.place(request.toCommand(member.memberId(), idempotencyKey));
         return ResponseEntity.status(HttpStatus.CREATED).body(PlaceOrderResponse.from(result));
     }
 
     @GetMapping("/{orderNo}")
     public OrderDetailResponse get(@LoginMember AuthenticatedMember member, @PathVariable String orderNo) {
-        return OrderDetailResponse.from(queryService.getOrder(member.getMemberId(), orderNo));
+        return OrderDetailResponse.from(queryService.getOrder(member.memberId(), orderNo));
     }
 
 }

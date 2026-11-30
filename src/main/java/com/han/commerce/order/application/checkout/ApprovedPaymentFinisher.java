@@ -29,7 +29,7 @@ public class ApprovedPaymentFinisher {
             confirmService.confirm(orderId, approved);
             return RecoveryOutcome.CONFIRMED;
         } catch (DomainException e) {
-            Optional<Long> sagaId = cancelService.request(orderId, approved.getApprovedAmount(),
+            Optional<Long> sagaId = cancelService.request(orderId, approved.approvedAmount(),
                     "주문 확정 실패: " + e.getErrorCode().name());
             if (sagaId.isEmpty()) {
                 return RecoveryOutcome.SKIPPED;

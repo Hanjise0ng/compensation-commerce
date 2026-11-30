@@ -27,12 +27,12 @@ public class StubPaymentGateway implements PaymentGateway {
     @Override
     public PaymentResult confirm(PaymentConfirmRequest request) {
         sleep();
-        return new Approved(request.getPaymentKey(), request.getAmount(), "CARD", clockHolder.now());
+        return new Approved(request.paymentKey(), request.amount(), "CARD", clockHolder.now());
     }
 
     @Override
     public PaymentResult inquire(PaymentInquiryRequest request) {
-        return new Approved(request.getPaymentKey(), request.getAmount(), "CARD", clockHolder.now());
+        return new Approved(request.paymentKey(), request.amount(), "CARD", clockHolder.now());
     }
 
     @Override

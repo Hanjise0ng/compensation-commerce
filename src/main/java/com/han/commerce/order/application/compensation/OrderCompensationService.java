@@ -49,7 +49,7 @@ public class OrderCompensationService {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
         RefundInfo refund = paymentService.getRefund(orderId);
-        order.fail(refund.getReason());
+        order.fail(refund.reason());
         resourceReleaser.release(order);
         paymentService.completeCancel(orderId, canceledAt);
         sagaRepository.findByOrderId(orderId).ifPresent(saga -> saga.compensated(clockHolder.now()));

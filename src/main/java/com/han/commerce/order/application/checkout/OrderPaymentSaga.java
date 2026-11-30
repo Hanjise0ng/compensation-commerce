@@ -36,23 +36,23 @@ public class OrderPaymentSaga {
         PaymentResult result = paymentGateway.confirm(attempt.toRequest());
 
         return switch (result) {
-            case Approved approved -> toResult(attempt, paymentFinisher.finish(attempt.getOrderId(), approved));
+            case Approved approved -> toResult(attempt, paymentFinisher.finish(attempt.orderId(), approved));
             case Declined declined -> {
-                compensationService.compensate(attempt.getOrderId(), declined.getCode(), declined.getMessage());
-                yield PaymentConfirmResult.failed(attempt.getOrderNo(), declined.getMessage());
+                compensationService.compensate(attempt.orderId(), declined.code(), declined.message());
+                yield PaymentConfirmResult.failed(attempt.orderNo(), declined.message());
             }
-            case Unknown unknown -> PaymentConfirmResult.pending(attempt.getOrderNo(), "결제 결과를 확인하고 있습니다.");
+            case Unknown unknown -> PaymentConfirmResult.pending(attempt.orderNo(), "결제 결과를 확인하고 있습니다.");
         };
     }
 
     private PaymentConfirmResult toResult(PaymentAttempt attempt, RecoveryOutcome outcome) {
         return switch (outcome) {
-            case CONFIRMED -> PaymentConfirmResult.paid(attempt.getOrderNo());
-            case CANCELED -> PaymentConfirmResult.failed(attempt.getOrderNo(),
+            case CONFIRMED -> PaymentConfirmResult.paid(attempt.orderNo());
+            case CANCELED -> PaymentConfirmResult.failed(attempt.orderNo(),
                     "주문을 완료하지 못해 결제를 취소했습니다.");
-            case CANCEL_POSTPONED, CANCEL_GAVE_UP -> PaymentConfirmResult.pending(attempt.getOrderNo(),
+            case CANCEL_POSTPONED, CANCEL_GAVE_UP -> PaymentConfirmResult.pending(attempt.orderNo(),
                     "주문을 완료하지 못해 결제 취소를 진행하고 있습니다.");
-            default -> PaymentConfirmResult.pending(attempt.getOrderNo(), "결제 결과를 확인하고 있습니다.");
+            default -> PaymentConfirmResult.pending(attempt.orderNo(), "결제 결과를 확인하고 있습니다.");
         };
     }
 

@@ -52,8 +52,8 @@ public class PaymentCancelService {
             return Optional.empty();
         }
         RefundInfo refund = paymentService.getRefund(saga.getOrderId());
-        return Optional.of(new CancelTarget(saga.getId(), saga.getOrderId(), refund.getPaymentKey(),
-                refund.getAmount(), refund.getReason()));
+        return Optional.of(new CancelTarget(saga.getId(), saga.getOrderId(), refund.paymentKey(),
+                refund.amount(), refund.reason()));
     }
 
 }

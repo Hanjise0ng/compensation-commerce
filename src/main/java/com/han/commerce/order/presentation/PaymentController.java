@@ -28,8 +28,8 @@ public class PaymentController {
     @PostMapping("/confirm")
     public ResponseEntity<PaymentConfirmResponse> confirm(@LoginMember AuthenticatedMember member,
                                                           @Valid @RequestBody ConfirmPaymentRequest request) {
-        PaymentConfirmResult result = orderPaymentSaga.confirm(request.toCommand(member.getMemberId()));
-        HttpStatus status = result.getStatus() == PaymentConfirmStatus.PENDING ? HttpStatus.ACCEPTED : HttpStatus.OK;
+        PaymentConfirmResult result = orderPaymentSaga.confirm(request.toCommand(member.memberId()));
+        HttpStatus status = result.status() == PaymentConfirmStatus.PENDING ? HttpStatus.ACCEPTED : HttpStatus.OK;
         return ResponseEntity.status(status).body(PaymentConfirmResponse.from(result));
     }
 

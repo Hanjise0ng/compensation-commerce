@@ -45,11 +45,11 @@ class PaymentSagaRecordTest extends IntegrationTestSupport {
     }
 
     private ConfirmPaymentCommand confirmCommand(PlaceOrderResult placed, String paymentKey) {
-        return new ConfirmPaymentCommand(memberId, placed.getOrderNo(), paymentKey, placed.getPayAmount());
+        return new ConfirmPaymentCommand(memberId, placed.orderNo(), paymentKey, placed.payAmount());
     }
 
     private OrderSaga findSaga(PlaceOrderResult placed) {
-        Long orderId = orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow().getId();
+        Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
         return sagaRepository.findByOrderId(orderId).orElseThrow();
     }
 

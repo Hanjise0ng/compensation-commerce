@@ -41,8 +41,8 @@ public class OrderConfirmService {
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
         LocalDateTime now = clockHolder.now();
 
-        paymentService.approve(orderId, approved.getMethod(), approved.getApprovedAt());
-        order.completePayment(approved.getApprovedAmount(), now);
+        paymentService.approve(orderId, approved.method(), approved.approvedAt());
+        order.completePayment(approved.approvedAmount(), now);
         stockService.commit(orderId, order.quantityByProductId());
         sagaRepository.findByOrderId(orderId).ifPresent(saga -> saga.complete(now));
     }

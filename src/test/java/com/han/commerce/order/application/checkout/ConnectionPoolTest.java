@@ -63,7 +63,7 @@ class ConnectionPoolTest extends IntegrationTestSupport {
                 try {
                     start.await();
                     paymentConfirm.confirm(new ConfirmPaymentCommand(
-                            memberId, order.getOrderNo(), "pay-" + order.getOrderNo(), order.getPayAmount()));
+                            memberId, order.orderNo(), "pay-" + order.orderNo(), order.payAmount()));
                     succeeded.incrementAndGet();
                 } catch (RuntimeException e) {
                     failed.incrementAndGet();
@@ -76,8 +76,8 @@ class ConnectionPoolTest extends IntegrationTestSupport {
         start.countDown();
 
         Thread.sleep(300);
-        OrderDetail detail = orderQueryService.getOrder(memberId, orders.get(0).getOrderNo());
-        assertThat(detail.getOrderNo()).isEqualTo(orders.get(0).getOrderNo());
+        OrderDetail detail = orderQueryService.getOrder(memberId, orders.get(0).orderNo());
+        assertThat(detail.orderNo()).isEqualTo(orders.get(0).orderNo());
 
         boolean finished = done.await(30, TimeUnit.SECONDS);
         pool.shutdown();

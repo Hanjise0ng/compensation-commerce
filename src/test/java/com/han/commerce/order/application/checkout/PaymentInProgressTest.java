@@ -46,11 +46,11 @@ class PaymentInProgressTest extends IntegrationTestSupport {
     }
 
     private ConfirmPaymentCommand confirmCommand(PlaceOrderResult placed, String paymentKey) {
-        return new ConfirmPaymentCommand(memberId, placed.getOrderNo(), paymentKey, placed.getPayAmount());
+        return new ConfirmPaymentCommand(memberId, placed.orderNo(), paymentKey, placed.payAmount());
     }
 
     private OrderSaga findSaga(PlaceOrderResult placed) {
-        Long orderId = orderRepository.findByOrderNo(placed.getOrderNo()).orElseThrow().getId();
+        Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
         return sagaRepository.findByOrderId(orderId).orElseThrow();
     }
 
@@ -80,9 +80,9 @@ class PaymentInProgressTest extends IntegrationTestSupport {
                 ErrorCode.PAYMENT_KEY_ALREADY_USED);
 
         assertThat(paymentGateway.callCount()).isEqualTo(1);
-        assertThat(orderRepository.findByOrderNo(second.getOrderNo()).orElseThrow().getStatus())
+        assertThat(orderRepository.findByOrderNo(second.orderNo()).orElseThrow().getStatus())
                 .isEqualTo(OrderStatus.PENDING);
-        assertThat(orderRepository.findByOrderNo(second.getOrderNo()).orElseThrow().getExpiresAt())
+        assertThat(orderRepository.findByOrderNo(second.orderNo()).orElseThrow().getExpiresAt())
                 .isNotNull();
     }
 
