@@ -163,7 +163,7 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
         PaymentConfirmResult result = paymentConfirm.confirm(confirmCommand(placed));
 
         assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PENDING);
-        assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAYING);
         assertThat(paymentStatus(placed)).isEqualTo(PaymentStatus.READY);
         assertThat(findRefund(placed).getStatus()).isEqualTo(RefundStatus.REQUESTED);
         assertThat(findStock().getReserved()).isEqualTo(2);

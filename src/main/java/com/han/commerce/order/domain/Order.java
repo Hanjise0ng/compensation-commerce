@@ -103,36 +103,45 @@ public class Order extends BaseEntity {
         }
     }
 
-    public void startPayment(Long memberId, Money requestedAmount) {
-        validateOwner(memberId);
-        requireStatus(OrderStatus.PENDING);
+    public void startPayment(Money requestedAmount) {
+        requirePending();
         requireSameAmount(requestedAmount);
+        this.status = OrderStatus.PAYING;
         this.expiresAt = null;
     }
 
     public void completePayment(Money approvedAmount, LocalDateTime now) {
-        requireStatus(OrderStatus.PENDING);
+        requireStatus(OrderStatus.PAYING);
         requireSameAmount(approvedAmount);
         this.status = OrderStatus.PAID;
         this.paidAt = now;
-        this.expiresAt = null;
     }
 
     public void fail(String reason) {
-        requireStatus(OrderStatus.PENDING);
+        requireStatus(OrderStatus.PAYING);
         this.status = OrderStatus.FAILED;
         this.failureReason = reason;
-        this.expiresAt = null;
     }
 
     public void expire(LocalDateTime now) {
-        requireStatus(OrderStatus.PENDING);
-        if (expiresAt == null || expiresAt.isAfter(now)) {
+        requirePending();
+        if (expiresAt.isAfter(now)) {
             throw new DomainException(ErrorCode.ORDER_NOT_EXPIRED, orderNo);
         }
         this.status = OrderStatus.EXPIRED;
         this.failureReason = "결제 기한 만료";
         this.expiresAt = null;
+    }
+
+    public boolean isPaying() {
+        return status == OrderStatus.PAYING;
+    }
+
+    private void requirePending() {
+        if (isPaying()) {
+            throw new DomainException(ErrorCode.PAYMENT_IN_PROGRESS, orderNo);
+        }
+        requireStatus(OrderStatus.PENDING);
     }
 
     private void requireStatus(OrderStatus expected) {

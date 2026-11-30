@@ -66,7 +66,7 @@ class ConfirmFailureKindTest extends IntegrationTestSupport {
         assertThat(paymentGateway.callCount()).isEqualTo(1);
         assertThat(paymentGateway.cancelCount()).isEqualTo(0);
         assertThat(refundRepository.findByOrderId(orderId)).isEmpty();
-        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAYING);
         OrderSaga saga = sagaRepository.findByOrderId(orderId).orElseThrow();
         assertThat(saga.getStatus()).isEqualTo(SagaStatus.STARTED);
 

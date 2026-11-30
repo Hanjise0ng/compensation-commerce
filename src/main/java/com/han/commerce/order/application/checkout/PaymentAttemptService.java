@@ -43,11 +43,8 @@ public class PaymentAttemptService {
         Order order = orderRepository.findByOrderNo(command.orderNo())
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND, command.orderNo()));
 
-        order.startPayment(command.memberId(), Money.of(command.amount()));
-
-        if (sagaRepository.findByOrderId(order.getId()).isPresent()) {
-            throw new DomainException(ErrorCode.PAYMENT_IN_PROGRESS, order.getOrderNo());
-        }
+        order.validateOwner(command.memberId());
+        order.startPayment(Money.of(command.amount()));
 
         paymentService.attempt(order.getId(), command.paymentKey());
 

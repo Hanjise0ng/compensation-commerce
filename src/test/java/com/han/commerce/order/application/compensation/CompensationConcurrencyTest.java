@@ -3,6 +3,8 @@ package com.han.commerce.order.application.compensation;
 import com.han.commerce.common.domain.Money;
 import com.han.commerce.coupon.domain.MemberCouponStatus;
 import com.han.commerce.coupon.infrastructure.persistence.MemberCouponJpaRepository;
+import com.han.commerce.order.application.checkout.PaymentAttemptService;
+import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
@@ -35,6 +37,9 @@ class CompensationConcurrencyTest extends IntegrationTestSupport {
     private OrderPlacementFacade placementFacade;
 
     @Autowired
+    private PaymentAttemptService attemptService;
+
+    @Autowired
     private OrderCompensationService compensationService;
 
     @Autowired
@@ -64,6 +69,8 @@ class CompensationConcurrencyTest extends IntegrationTestSupport {
         fixtures.pointWallet(memberId, 5_000);
         PlaceOrderResult placed = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), memberCouponId, 2_000));
+        attemptService.start(new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1",
+                placed.payAmount()));
         Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
 
         int threads = 2;

@@ -2,6 +2,7 @@ package com.han.commerce.order.domain;
 
 public enum OrderStatus {
     PENDING,
+    PAYING,
     PAID,
     FAILED,
     EXPIRED,

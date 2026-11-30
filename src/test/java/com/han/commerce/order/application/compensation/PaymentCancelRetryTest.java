@@ -114,7 +114,7 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
         assertThat(paymentGateway.cancelCount()).isEqualTo(5);
 
         Order order = orderRepository.findById(orderId).orElseThrow();
-        assertThat(order.getStatus()).isEqualTo(OrderStatus.PENDING);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYING);
         assertThat(stockRepository.findByProductId(product.getId()).orElseThrow().getReserved()).isEqualTo(2);
         assertThat(refundRepository.findByOrderId(orderId).orElseThrow().getStatus())
                 .isEqualTo(RefundStatus.REQUESTED);
