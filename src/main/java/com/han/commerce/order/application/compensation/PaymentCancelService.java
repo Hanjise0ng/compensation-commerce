@@ -5,6 +5,7 @@ import com.han.commerce.common.domain.Money;
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.order.application.compensation.dto.CancelTarget;
+import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
 import com.han.commerce.payment.application.PaymentService;
@@ -18,13 +19,16 @@ import java.util.Optional;
 @Service
 public class PaymentCancelService {
 
+    private final OrderRepository orderRepository;
     private final OrderSagaRepository sagaRepository;
     private final PaymentService paymentService;
     private final ClockHolder clockHolder;
 
-    public PaymentCancelService(OrderSagaRepository sagaRepository,
+    public PaymentCancelService(OrderRepository orderRepository,
+                                OrderSagaRepository sagaRepository,
                                 PaymentService paymentService,
                                 ClockHolder clockHolder) {
+        this.orderRepository = orderRepository;
         this.sagaRepository = sagaRepository;
         this.paymentService = paymentService;
         this.clockHolder = clockHolder;
@@ -32,11 +36,12 @@ public class PaymentCancelService {
 
     @Transactional
     public Optional<Long> request(Long orderId, Money approvedAmount, String reason) {
-        Optional<OrderSaga> found = sagaRepository.findByOrderId(orderId);
-        if (found.isEmpty() || !found.get().isInProgress()) {
+        lockOrder(orderId);
+        OrderSaga saga = sagaRepository.findByOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
+        if (!saga.isInProgress()) {
             return Optional.empty();
         }
-        OrderSaga saga = found.get();
         LocalDateTime now = clockHolder.now();
 
         saga.startCompensation(reason, now);
@@ -54,6 +59,11 @@ public class PaymentCancelService {
         RefundInfo refund = paymentService.getRefund(saga.getOrderId());
         return Optional.of(new CancelTarget(saga.getId(), saga.getOrderId(), refund.paymentKey(),
                 refund.amount(), refund.reason()));
+    }
+
+    private void lockOrder(Long orderId) {
+        orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
     }
 
 }

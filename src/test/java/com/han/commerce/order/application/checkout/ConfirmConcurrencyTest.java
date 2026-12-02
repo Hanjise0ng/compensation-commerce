@@ -2,6 +2,7 @@ package com.han.commerce.order.application.checkout;
 
 import com.han.commerce.common.domain.Money;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
+import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
@@ -53,7 +54,7 @@ class ConfirmConcurrencyTest extends IntegrationTestSupport {
     private StockHistoryJpaRepository stockHistoryRepository;
 
     @Test
-    @DisplayName("사가와 복구 워커가 같은 주문을 동시에 확정해도 재고는 한 번만 차감된다")
+    @DisplayName("요청 스레드와 복구 워커가 같은 주문을 동시에 확정하면 한쪽만 확정하고 다른 쪽은 물러난다")
     void confirmOnlyOnce() throws InterruptedException {
         Long memberId = fixtures.member();
         Product product = fixtures.product("키보드", 10_000, 10);
@@ -68,17 +69,21 @@ class ConfirmConcurrencyTest extends IntegrationTestSupport {
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(threads);
-        AtomicInteger succeeded = new AtomicInteger();
-        AtomicInteger rejected = new AtomicInteger();
+        AtomicInteger confirmed = new AtomicInteger();
+        AtomicInteger skipped = new AtomicInteger();
+        AtomicInteger failed = new AtomicInteger();
 
         for (int i = 0; i < threads; i++) {
             pool.submit(() -> {
                 try {
                     start.await();
-                    confirmService.confirm(orderId, approved);
-                    succeeded.incrementAndGet();
+                    if (confirmService.confirm(orderId, approved) == TransitionOutcome.APPLIED) {
+                        confirmed.incrementAndGet();
+                    } else {
+                        skipped.incrementAndGet();
+                    }
                 } catch (RuntimeException e) {
-                    rejected.incrementAndGet();
+                    failed.incrementAndGet();
                 } finally {
                     done.countDown();
                 }
@@ -90,8 +95,9 @@ class ConfirmConcurrencyTest extends IntegrationTestSupport {
         pool.shutdown();
 
         assertThat(finished).isTrue();
-        assertThat(succeeded.get()).isEqualTo(1);
-        assertThat(rejected.get()).isEqualTo(1);
+        assertThat(confirmed.get()).isEqualTo(1);
+        assertThat(skipped.get()).isEqualTo(1);
+        assertThat(failed.get()).isEqualTo(0);
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
         Stock stock = stockRepository.findByProductId(product.getId()).orElseThrow();
         assertThat(stock.getOnHand()).isEqualTo(8);

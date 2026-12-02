@@ -7,8 +7,6 @@ import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.payment.application.port.result.Approved;
 import org.springframework.stereotype.Component;
 
-import java.util.Optional;
-
 @Component
 public class ApprovedPaymentFinisher {
 
@@ -26,16 +24,20 @@ public class ApprovedPaymentFinisher {
 
     public RecoveryOutcome finish(Long orderId, Approved approved) {
         try {
-            confirmService.confirm(orderId, approved);
-            return RecoveryOutcome.CONFIRMED;
-        } catch (DomainException e) {
-            Optional<Long> sagaId = cancelService.request(orderId, approved.approvedAmount(),
-                    "주문 확정 실패: " + e.getErrorCode().name());
-            if (sagaId.isEmpty()) {
-                return RecoveryOutcome.SKIPPED;
-            }
-            return cancelCompensator.run(sagaId.get());
+            return switch (confirmService.confirm(orderId, approved)) {
+                case APPLIED -> RecoveryOutcome.CONFIRMED;
+                case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
+            };
+        } catch (DomainException ruleViolation) {
+            return cancelPayment(orderId, approved, ruleViolation);
         }
+    }
+
+    private RecoveryOutcome cancelPayment(Long orderId, Approved approved, DomainException ruleViolation) {
+        String reason = "주문 확정 실패: " + ruleViolation.getErrorCode().name();
+        return cancelService.request(orderId, approved.approvedAmount(), reason)
+                .map(cancelCompensator::run)
+                .orElse(RecoveryOutcome.SKIPPED);
     }
 
 }

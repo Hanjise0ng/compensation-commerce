@@ -1,5 +1,6 @@
 package com.han.commerce.order.infrastructure.scheduler;
 
+import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.application.expiration.OrderExpirationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,8 +25,9 @@ public class OrderExpirationScheduler {
     public void expireOrders() {
         for (Long orderId : expirationService.findExpiredOrderIds(BATCH_SIZE)) {
             try {
-                expirationService.expire(orderId);
-                log.info("주문 만료 처리 orderId={}", orderId);
+                if (expirationService.expire(orderId) == TransitionOutcome.APPLIED) {
+                    log.info("주문 만료 처리 orderId={}", orderId);
+                }
             } catch (RuntimeException e) {
                 log.warn("주문 만료 실패 orderId={} reason={}", orderId, e.getMessage());
             }

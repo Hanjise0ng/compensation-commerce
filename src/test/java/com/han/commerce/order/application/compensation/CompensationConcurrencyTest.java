@@ -5,6 +5,7 @@ import com.han.commerce.coupon.domain.MemberCouponStatus;
 import com.han.commerce.coupon.infrastructure.persistence.MemberCouponJpaRepository;
 import com.han.commerce.order.application.checkout.PaymentAttemptService;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
+import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
@@ -61,7 +62,7 @@ class CompensationConcurrencyTest extends IntegrationTestSupport {
     private PointHistoryJpaRepository pointHistoryRepository;
 
     @Test
-    @DisplayName("같은 주문을 두 스레드가 동시에 보상해도 자원은 한 번만 돌아온다")
+    @DisplayName("같은 주문을 두 스레드가 동시에 보상하면 한쪽만 보상하고 다른 쪽은 물러난다")
     void compensateOnlyOnce() throws InterruptedException {
         Long memberId = fixtures.member();
         Product product = fixtures.product("키보드", 10_000, 10);
@@ -77,17 +78,23 @@ class CompensationConcurrencyTest extends IntegrationTestSupport {
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CountDownLatch start = new CountDownLatch(1);
         CountDownLatch done = new CountDownLatch(threads);
-        AtomicInteger succeeded = new AtomicInteger();
-        AtomicInteger rejected = new AtomicInteger();
+        AtomicInteger compensated = new AtomicInteger();
+        AtomicInteger skipped = new AtomicInteger();
+        AtomicInteger failed = new AtomicInteger();
 
         for (int i = 0; i < threads; i++) {
             pool.submit(() -> {
                 try {
                     start.await();
-                    compensationService.compensate(orderId, "REJECT_CARD_COMPANY", "한도 초과");
-                    succeeded.incrementAndGet();
+                    TransitionOutcome outcome =
+                            compensationService.compensate(orderId, "REJECT_CARD_COMPANY", "한도 초과");
+                    if (outcome == TransitionOutcome.APPLIED) {
+                        compensated.incrementAndGet();
+                    } else {
+                        skipped.incrementAndGet();
+                    }
                 } catch (RuntimeException e) {
-                    rejected.incrementAndGet();
+                    failed.incrementAndGet();
                 } finally {
                     done.countDown();
                 }
@@ -99,8 +106,9 @@ class CompensationConcurrencyTest extends IntegrationTestSupport {
         pool.shutdown();
 
         assertThat(finished).isTrue();
-        assertThat(succeeded.get()).isEqualTo(1);
-        assertThat(rejected.get()).isEqualTo(1);
+        assertThat(compensated.get()).isEqualTo(1);
+        assertThat(skipped.get()).isEqualTo(1);
+        assertThat(failed.get()).isEqualTo(0);
 
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.FAILED);
         Stock stock = stockRepository.findByProductId(product.getId()).orElseThrow();

@@ -1,9 +1,12 @@
 package com.han.commerce.order.application.expiration;
 
-import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.common.domain.Money;
+import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.coupon.domain.MemberCouponStatus;
 import com.han.commerce.coupon.infrastructure.persistence.MemberCouponJpaRepository;
+import com.han.commerce.order.application.checkout.OrderPaymentSaga;
+import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
+import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
@@ -35,6 +38,9 @@ class OrderExpirationTest extends IntegrationTestSupport {
     private OrderExpirationService expirationService;
 
     @Autowired
+    private OrderPaymentSaga paymentConfirm;
+
+    @Autowired
     private OrderJpaRepository orderRepository;
 
     @Autowired
@@ -52,6 +58,7 @@ class OrderExpirationTest extends IntegrationTestSupport {
     private Long memberId;
     private Product product;
     private Long memberCouponId;
+    private String orderNo;
 
     private Long placeOrder() {
         memberId = fixtures.member();
@@ -61,7 +68,8 @@ class OrderExpirationTest extends IntegrationTestSupport {
 
         PlaceOrderResult result = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), memberCouponId, 2_000));
-        return orderRepository.findByOrderNo(result.orderNo()).orElseThrow().getId();
+        orderNo = result.orderNo();
+        return orderRepository.findByOrderNo(orderNo).orElseThrow().getId();
     }
 
     @Test
@@ -71,7 +79,7 @@ class OrderExpirationTest extends IntegrationTestSupport {
         clock.advance(Duration.ofMinutes(16));
 
         assertThat(expirationService.findExpiredOrderIds(50)).containsExactly(orderId);
-        expirationService.expire(orderId);
+        assertThat(expirationService.expire(orderId)).isEqualTo(TransitionOutcome.APPLIED);
 
         Order order = orderRepository.findById(orderId).orElseThrow();
         assertThat(order.getStatus()).isEqualTo(OrderStatus.EXPIRED);
@@ -97,17 +105,32 @@ class OrderExpirationTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("같은 주문을 두 번 만료해도 자원은 한 번만 돌아온다")
+    @DisplayName("이미 만료한 주문을 다시 만료하면 아무것도 하지 않는다")
     void expireTwice() {
         Long orderId = placeOrder();
         clock.advance(Duration.ofMinutes(16));
         expirationService.expire(orderId);
 
-        assertErrorCode(() -> expirationService.expire(orderId), ErrorCode.INVALID_ORDER_STATE);
+        assertThat(expirationService.expire(orderId)).isEqualTo(TransitionOutcome.ALREADY_HANDLED);
 
         assertThat(stockRepository.findByProductId(product.getId()).orElseThrow().getReserved()).isEqualTo(0);
         assertThat(pointWalletRepository.findByMemberId(memberId).orElseThrow().getBalance())
                 .isEqualTo(Money.of(5_000));
+    }
+
+    @Test
+    @DisplayName("결제가 진행 중인 주문은 기한이 지나도 만료하지 않는다")
+    void doesNotExpireWhilePaying() {
+        Long orderId = placeOrder();
+        paymentGateway.willTimeout();
+        paymentConfirm.confirm(new ConfirmPaymentCommand(memberId, orderNo, "pay-key-1", 15_000));
+        clock.advance(Duration.ofMinutes(16));
+
+        assertThat(expirationService.findExpiredOrderIds(50)).isEmpty();
+        assertThat(expirationService.expire(orderId)).isEqualTo(TransitionOutcome.ALREADY_HANDLED);
+
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAYING);
+        assertThat(stockRepository.findByProductId(product.getId()).orElseThrow().getReserved()).isEqualTo(2);
     }
 
 }
