@@ -1,20 +1,16 @@
 package com.han.commerce.order.application.recovery;
 
-import com.han.commerce.common.domain.error.DomainException;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
-import com.han.commerce.order.application.recovery.dto.RecoveryTarget;
 import com.han.commerce.order.application.checkout.ApprovedPaymentFinisher;
 import com.han.commerce.order.application.compensation.OrderCompensationService;
 import com.han.commerce.order.application.compensation.PaymentCancelCompensator;
+import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.order.application.recovery.dto.RecoveryTarget;
 import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.Approved;
 import com.han.commerce.payment.application.port.result.Declined;
 import com.han.commerce.payment.application.port.result.PaymentResult;
 import com.han.commerce.payment.application.port.result.Unknown;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
-
-import java.util.Optional;
 
 @Service
 public class PaymentRecoveryService {
@@ -38,32 +34,28 @@ public class PaymentRecoveryService {
     }
 
     public RecoveryOutcome recover(Long sagaId) {
-        Optional<RecoveryTarget> found = sagaService.loadTarget(sagaId);
-        if (found.isEmpty()) {
-            return cancelCompensator.run(sagaId);
-        }
-        RecoveryTarget target = found.get();
+        RecoveryTarget target = sagaService.loadTarget(sagaId);
+        return switch (target.sagaStatus()) {
+            case STARTED -> resolveUnknownPayment(target);
+            case COMPENSATING -> cancelCompensator.run(target.sagaId());
+            case COMPLETED, COMPENSATED, COMPENSATION_FAILED -> RecoveryOutcome.SKIPPED;
+        };
+    }
 
+    private RecoveryOutcome resolveUnknownPayment(RecoveryTarget target) {
         PaymentResult result = paymentGateway.inquire(target.toInquiryRequest());
+        return switch (result) {
+            case Approved approved -> paymentFinisher.finish(target.orderId(), approved);
+            case Declined declined -> compensate(target.orderId(), declined);
+            case Unknown unknown -> sagaService.postpone(target.sagaId(), unknown.reason());
+        };
+    }
 
-        try {
-            return switch (result) {
-                case Approved approved -> paymentFinisher.finish(target.orderId(), approved);
-                case Declined declined -> {
-                    compensationService.compensate(target.orderId(), declined.code(), declined.message());
-                    yield RecoveryOutcome.COMPENSATED;
-                }
-                case Unknown unknown -> {
-                    sagaService.postpone(sagaId, unknown.reason());
-                    yield RecoveryOutcome.POSTPONED;
-                }
-            };
-        } catch (OptimisticLockingFailureException | DomainException e) {
-            if (sagaService.loadTarget(sagaId).isEmpty()) {
-                return RecoveryOutcome.SKIPPED;
-            }
-            throw e;
-        }
+    private RecoveryOutcome compensate(Long orderId, Declined declined) {
+        return switch (compensationService.compensate(orderId, declined.code(), declined.message())) {
+            case APPLIED -> RecoveryOutcome.COMPENSATED;
+            case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
+        };
     }
 
 }
