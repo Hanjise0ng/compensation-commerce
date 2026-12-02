@@ -133,6 +133,10 @@ public class Order extends BaseEntity {
         this.expiresAt = null;
     }
 
+    public boolean isPending() {
+        return status == OrderStatus.PENDING;
+    }
+
     public boolean isPaying() {
         return status == OrderStatus.PAYING;
     }
