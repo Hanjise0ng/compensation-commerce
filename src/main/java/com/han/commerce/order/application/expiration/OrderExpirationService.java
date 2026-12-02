@@ -4,6 +4,7 @@ import com.han.commerce.common.application.port.ClockHolder;
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.order.application.compensation.OrderResourceReleaser;
+import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.payment.application.PaymentService;
@@ -36,12 +37,16 @@ public class OrderExpirationService {
     }
 
     @Transactional
-    public void expire(Long orderId) {
-        Order order = orderRepository.findById(orderId)
+    public TransitionOutcome expire(Long orderId) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
+        if (!order.isPending()) {
+            return TransitionOutcome.ALREADY_HANDLED;
+        }
         order.expire(clockHolder.now());
         resourceReleaser.release(order);
         paymentService.fail(orderId, "ORDER_EXPIRED", "결제 기한 만료");
+        return TransitionOutcome.APPLIED;
     }
 
 }

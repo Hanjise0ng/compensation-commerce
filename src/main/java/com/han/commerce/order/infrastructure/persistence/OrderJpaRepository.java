@@ -2,7 +2,9 @@ package com.han.commerce.order.infrastructure.persistence;
 
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -14,6 +16,16 @@ public interface OrderJpaRepository extends OrderRepository, JpaRepository<Order
 
     @Override
     Optional<Order> findById(Long id);
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.id = :id")
+    Optional<Order> findByIdForUpdate(@Param("id") Long id);
+
+    @Override
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from Order o where o.orderNo = :orderNo")
+    Optional<Order> findByOrderNoForUpdate(@Param("orderNo") String orderNo);
 
     @Override
     @Query(value = """

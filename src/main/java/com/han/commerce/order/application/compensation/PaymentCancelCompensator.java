@@ -3,10 +3,10 @@ package com.han.commerce.order.application.compensation;
 import com.han.commerce.order.application.compensation.dto.CancelTarget;
 import com.han.commerce.order.application.recovery.OrderSagaService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.CancelFailed;
 import com.han.commerce.payment.application.port.result.CancelResult;
 import com.han.commerce.payment.application.port.result.Canceled;
-import com.han.commerce.payment.application.port.PaymentGateway;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
@@ -39,11 +39,15 @@ public class PaymentCancelCompensator {
         CancelResult result = paymentGateway.cancel(target.toCancelRequest());
 
         return switch (result) {
-            case Canceled canceled -> {
-                compensationService.compensateCanceled(target.orderId(), canceled.canceledAt());
-                yield RecoveryOutcome.CANCELED;
-            }
+            case Canceled canceled -> completeCancel(target.orderId(), canceled);
             case CancelFailed failed -> sagaService.recordCancelFailure(sagaId, failed.reason());
+        };
+    }
+
+    private RecoveryOutcome completeCancel(Long orderId, Canceled canceled) {
+        return switch (compensationService.compensateCanceled(orderId, canceled.canceledAt())) {
+            case APPLIED -> RecoveryOutcome.CANCELED;
+            case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
         };
     }
 

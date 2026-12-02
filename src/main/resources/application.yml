@@ -5,6 +5,8 @@ spring:
     url: jdbc:mysql://localhost:3406/commerce?characterEncoding=UTF-8
     username: commerce
     password: commerce
+    hikari:
+      connection-init-sql: SET SESSION innodb_lock_wait_timeout = 3
   sql:
     init:
       mode: always

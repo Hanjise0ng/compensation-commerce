@@ -3,8 +3,10 @@ package com.han.commerce.order.application.compensation;
 import com.han.commerce.common.application.port.ClockHolder;
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
+import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
+import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
 import com.han.commerce.payment.application.PaymentService;
 import com.han.commerce.payment.application.dto.RefundInfo;
@@ -35,24 +37,39 @@ public class OrderCompensationService {
     }
 
     @Transactional
-    public void compensate(Long orderId, String failureCode, String reason) {
-        Order order = orderRepository.findById(orderId)
+    public TransitionOutcome compensate(Long orderId, String failureCode, String reason) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
+        OrderSaga saga = findSaga(orderId);
+        if (!saga.isInProgress()) {
+            return TransitionOutcome.ALREADY_HANDLED;
+        }
         order.fail(reason);
         resourceReleaser.release(order);
         paymentService.fail(orderId, failureCode, reason);
-        sagaRepository.findByOrderId(orderId).ifPresent(saga -> saga.compensated(clockHolder.now()));
+        saga.compensated(clockHolder.now());
+        return TransitionOutcome.APPLIED;
     }
 
     @Transactional
-    public void compensateCanceled(Long orderId, LocalDateTime canceledAt) {
-        Order order = orderRepository.findById(orderId)
+    public TransitionOutcome compensateCanceled(Long orderId, LocalDateTime canceledAt) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
+        OrderSaga saga = findSaga(orderId);
+        if (!saga.isCompensating()) {
+            return TransitionOutcome.ALREADY_HANDLED;
+        }
         RefundInfo refund = paymentService.getRefund(orderId);
         order.fail(refund.reason());
         resourceReleaser.release(order);
         paymentService.completeCancel(orderId, canceledAt);
-        sagaRepository.findByOrderId(orderId).ifPresent(saga -> saga.compensated(clockHolder.now()));
+        saga.compensated(clockHolder.now());
+        return TransitionOutcome.APPLIED;
+    }
+
+    private OrderSaga findSaga(Long orderId) {
+        return sagaRepository.findByOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
     }
 
 }

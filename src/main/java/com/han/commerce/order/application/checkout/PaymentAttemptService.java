@@ -40,7 +40,7 @@ public class PaymentAttemptService {
 
     @Transactional
     public PaymentAttempt start(ConfirmPaymentCommand command) {
-        Order order = orderRepository.findByOrderNo(command.orderNo())
+        Order order = orderRepository.findByOrderNoForUpdate(command.orderNo())
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND, command.orderNo()));
 
         order.validateOwner(command.memberId());

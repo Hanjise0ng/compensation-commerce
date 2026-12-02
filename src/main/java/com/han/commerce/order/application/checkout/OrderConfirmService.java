@@ -3,8 +3,10 @@ package com.han.commerce.order.application.checkout;
 import com.han.commerce.common.application.port.ClockHolder;
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
+import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
+import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
 import com.han.commerce.payment.application.PaymentService;
 import com.han.commerce.payment.application.port.result.Approved;
@@ -36,15 +38,21 @@ public class OrderConfirmService {
     }
 
     @Transactional
-    public void confirm(Long orderId, Approved approved) {
-        Order order = orderRepository.findById(orderId)
+    public TransitionOutcome confirm(Long orderId, Approved approved) {
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
+        OrderSaga saga = sagaRepository.findByOrderIdForUpdate(orderId)
+                .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
+        if (!saga.isInProgress()) {
+            return TransitionOutcome.ALREADY_HANDLED;
+        }
         LocalDateTime now = clockHolder.now();
 
         paymentService.approve(orderId, approved.method(), approved.approvedAt());
         order.completePayment(approved.approvedAmount(), now);
         stockService.commit(orderId, order.quantityByProductId());
-        sagaRepository.findByOrderId(orderId).ifPresent(saga -> saga.complete(now));
+        saga.complete(now);
+        return TransitionOutcome.APPLIED;
     }
 
 }

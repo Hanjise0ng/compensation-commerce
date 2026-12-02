@@ -10,7 +10,11 @@ public interface OrderRepository {
 
     Optional<Order> findById(Long id);
 
+    Optional<Order> findByIdForUpdate(Long id);
+
     Optional<Order> findByOrderNo(String orderNo);
+
+    Optional<Order> findByOrderNoForUpdate(String orderNo);
 
     Optional<Order> findByMemberIdAndIdempotencyKey(Long memberId, String idempotencyKey);
 
