@@ -2,7 +2,7 @@ package com.han.commerce.common.presentation;
 
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorType;
-import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -18,10 +18,10 @@ public class GlobalExceptionHandler {
         return problem;
     }
 
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    public ProblemDetail handleOptimisticLock(OptimisticLockingFailureException e) {
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ProblemDetail handleConcurrencyFailure(ConcurrencyFailureException e) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                "다른 요청이 같은 데이터를 먼저 변경했습니다. 다시 시도해 주세요.");
+                "다른 요청이 같은 데이터를 처리하고 있습니다. 잠시 후 다시 시도해 주세요.");
         problem.setTitle("CONCURRENT_MODIFICATION");
         return problem;
     }
