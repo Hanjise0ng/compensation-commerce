@@ -5,6 +5,7 @@ import com.han.commerce.common.domain.Money;
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.order.application.compensation.dto.CancelTarget;
+import com.han.commerce.order.application.recovery.policy.RecoveryPolicy;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
@@ -22,15 +23,18 @@ public class PaymentCancelService {
     private final OrderRepository orderRepository;
     private final OrderSagaRepository sagaRepository;
     private final PaymentService paymentService;
+    private final RecoveryPolicy recoveryPolicy;
     private final ClockHolder clockHolder;
 
     public PaymentCancelService(OrderRepository orderRepository,
                                 OrderSagaRepository sagaRepository,
                                 PaymentService paymentService,
+                                RecoveryPolicy recoveryPolicy,
                                 ClockHolder clockHolder) {
         this.orderRepository = orderRepository;
         this.sagaRepository = sagaRepository;
         this.paymentService = paymentService;
+        this.recoveryPolicy = recoveryPolicy;
         this.clockHolder = clockHolder;
     }
 
@@ -44,7 +48,7 @@ public class PaymentCancelService {
         }
         LocalDateTime now = clockHolder.now();
 
-        saga.startCompensation(reason, now);
+        saga.startCompensation(reason, now, now.plus(recoveryPolicy.claimLease()));
         paymentService.requestRefund(orderId, saga.getPaymentKey(), approvedAmount, reason, now);
         return Optional.of(saga.getId());
     }

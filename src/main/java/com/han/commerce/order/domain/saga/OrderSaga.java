@@ -28,6 +28,10 @@ public class OrderSaga extends BaseEntity {
 
     private LocalDateTime nextCheckAt;
 
+    private LocalDateTime claimedUntil;
+
+    private long claimSeq;
+
     private String lastError;
 
     private LocalDateTime startedAt;
@@ -40,7 +44,8 @@ public class OrderSaga extends BaseEntity {
     protected OrderSaga() {
     }
 
-    public static OrderSaga start(Long orderId, String paymentKey, LocalDateTime now, LocalDateTime firstCheckAt) {
+    public static OrderSaga start(Long orderId, String paymentKey, LocalDateTime now,
+                                  LocalDateTime firstCheckAt, LocalDateTime claimedUntil) {
         OrderSaga saga = new OrderSaga();
         saga.orderId = orderId;
         saga.paymentKey = paymentKey;
@@ -48,6 +53,8 @@ public class OrderSaga extends BaseEntity {
         saga.attemptCount = 0;
         saga.startedAt = now;
         saga.nextCheckAt = firstCheckAt;
+        saga.claimedUntil = claimedUntil;
+        saga.claimSeq = 1;
         return saga;
     }
 
@@ -61,12 +68,13 @@ public class OrderSaga extends BaseEntity {
         finish(SagaStatus.COMPENSATED, now);
     }
 
-    public void startCompensation(String reason, LocalDateTime now) {
+    public void startCompensation(String reason, LocalDateTime now, LocalDateTime claimedUntil) {
         requireStatus(SagaStatus.STARTED);
         this.status = SagaStatus.COMPENSATING;
         this.attemptCount = 0;
         this.lastError = truncate(reason);
         this.nextCheckAt = now;
+        this.claimedUntil = claimedUntil;
     }
 
     public void postpone(String reason, LocalDateTime nextCheckAt) {
@@ -74,6 +82,7 @@ public class OrderSaga extends BaseEntity {
         this.attemptCount++;
         this.lastError = truncate(reason);
         this.nextCheckAt = nextCheckAt;
+        this.claimedUntil = null;
     }
 
     public void giveUp(String reason, LocalDateTime now) {
@@ -81,6 +90,23 @@ public class OrderSaga extends BaseEntity {
         this.attemptCount++;
         this.lastError = truncate(reason);
         finish(SagaStatus.COMPENSATION_FAILED, now);
+    }
+
+    public boolean claim(LocalDateTime now, LocalDateTime until) {
+        if (!isActive() || isClaimed(now)) {
+            return false;
+        }
+        this.claimedUntil = until;
+        this.claimSeq++;
+        return true;
+    }
+
+    public boolean isClaimed(LocalDateTime now) {
+        return claimedUntil != null && claimedUntil.isAfter(now);
+    }
+
+    public boolean holdsClaim(long seq) {
+        return claimSeq == seq;
     }
 
     public boolean isInProgress() {
@@ -91,8 +117,12 @@ public class OrderSaga extends BaseEntity {
         return status == SagaStatus.COMPENSATING;
     }
 
+    private boolean isActive() {
+        return status == SagaStatus.STARTED || status == SagaStatus.COMPENSATING;
+    }
+
     private void requireActive() {
-        if (status != SagaStatus.STARTED && status != SagaStatus.COMPENSATING) {
+        if (!isActive()) {
             throw new DomainException(ErrorCode.INVALID_SAGA_STATE, "주문 " + orderId + ", 현재 " + status);
         }
     }
@@ -101,6 +131,7 @@ public class OrderSaga extends BaseEntity {
         this.status = finalStatus;
         this.finishedAt = now;
         this.nextCheckAt = null;
+        this.claimedUntil = null;
     }
 
     private void requireStatus(SagaStatus expected) {
@@ -138,6 +169,14 @@ public class OrderSaga extends BaseEntity {
 
     public LocalDateTime getNextCheckAt() {
         return nextCheckAt;
+    }
+
+    public LocalDateTime getClaimedUntil() {
+        return claimedUntil;
+    }
+
+    public long getClaimSeq() {
+        return claimSeq;
     }
 
     public String getLastError() {

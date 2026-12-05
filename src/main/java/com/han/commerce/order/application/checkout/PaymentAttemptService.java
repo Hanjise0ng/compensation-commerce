@@ -50,7 +50,7 @@ public class PaymentAttemptService {
 
         LocalDateTime now = clockHolder.now();
         sagaRepository.save(OrderSaga.start(order.getId(), command.paymentKey(), now,
-                now.plus(recoveryPolicy.firstCheckDelay())));
+                now.plus(recoveryPolicy.firstCheckDelay()), now.plus(recoveryPolicy.claimLease())));
 
         return new PaymentAttempt(order.getId(), order.getOrderNo(), command.paymentKey(), order.getPayAmount());
     }

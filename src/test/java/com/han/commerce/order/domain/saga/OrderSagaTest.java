@@ -14,7 +14,7 @@ class OrderSagaTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 11, 12, 0);
 
     private OrderSaga startedSaga() {
-        return OrderSaga.start(1L, "pay-key-1", NOW, NOW.plusMinutes(1));
+        return OrderSaga.start(1L, "pay-key-1", NOW, NOW.plusMinutes(1), NOW.plusSeconds(30));
     }
 
     @Test
@@ -26,6 +26,75 @@ class OrderSagaTest {
         assertThat(saga.isInProgress()).isTrue();
         assertThat(saga.getAttemptCount()).isEqualTo(0);
         assertThat(saga.getNextCheckAt()).isEqualTo(NOW.plusMinutes(1));
+    }
+
+    @Test
+    @DisplayName("사가는 만든 쪽이 맡은 채로 시작한다")
+    void startsClaimed() {
+        OrderSaga saga = startedSaga();
+
+        assertThat(saga.isClaimed(NOW)).isTrue();
+        assertThat(saga.getClaimedUntil()).isEqualTo(NOW.plusSeconds(30));
+        assertThat(saga.getClaimSeq()).isEqualTo(1);
+        assertThat(saga.holdsClaim(1)).isTrue();
+    }
+
+    @Test
+    @DisplayName("맡은 쪽이 있는 동안에는 다른 쪽이 맡을 수 없다")
+    void cannotClaimWhileClaimed() {
+        OrderSaga saga = startedSaga();
+
+        boolean claimed = saga.claim(NOW.plusSeconds(29), NOW.plusSeconds(59));
+
+        assertThat(claimed).isFalse();
+        assertThat(saga.getClaimSeq()).isEqualTo(1);
+        assertThat(saga.getClaimedUntil()).isEqualTo(NOW.plusSeconds(30));
+    }
+
+    @Test
+    @DisplayName("임대가 끝나면 다른 쪽이 맡고 번호가 오른다. 이전 번호는 더 이상 주인이 아니다")
+    void claimAfterLeaseExpires() {
+        OrderSaga saga = startedSaga();
+
+        boolean claimed = saga.claim(NOW.plusSeconds(30), NOW.plusSeconds(60));
+
+        assertThat(claimed).isTrue();
+        assertThat(saga.getClaimSeq()).isEqualTo(2);
+        assertThat(saga.getClaimedUntil()).isEqualTo(NOW.plusSeconds(60));
+        assertThat(saga.holdsClaim(1)).isFalse();
+        assertThat(saga.holdsClaim(2)).isTrue();
+    }
+
+    @Test
+    @DisplayName("임대가 끝나도 다른 쪽이 맡기 전에는 번호가 그대로다")
+    void expiredLeaseKeepsSeqUntilReclaimed() {
+        OrderSaga saga = startedSaga();
+
+        assertThat(saga.isClaimed(NOW.plusSeconds(30))).isFalse();
+        assertThat(saga.holdsClaim(1)).isTrue();
+    }
+
+    @Test
+    @DisplayName("끝난 사가는 맡을 수 없다")
+    void cannotClaimFinishedSaga() {
+        OrderSaga saga = startedSaga();
+        saga.complete(NOW.plusSeconds(3));
+
+        assertThat(saga.isClaimed(NOW.plusSeconds(3))).isFalse();
+        assertThat(saga.claim(NOW.plusSeconds(3), NOW.plusSeconds(33))).isFalse();
+        assertThat(saga.getClaimSeq()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("보상을 시작하면 같은 번호로 임대를 연장한다")
+    void startCompensationExtendsLease() {
+        OrderSaga saga = startedSaga();
+
+        saga.startCompensation("주문 확정 실패", NOW.plusSeconds(20), NOW.plusSeconds(50));
+
+        assertThat(saga.isCompensating()).isTrue();
+        assertThat(saga.getClaimedUntil()).isEqualTo(NOW.plusSeconds(50));
+        assertThat(saga.getClaimSeq()).isEqualTo(1);
     }
 
     @Test
@@ -51,7 +120,7 @@ class OrderSagaTest {
     }
 
     @Test
-    @DisplayName("미루면 시도 횟수가 오르고 다음 확인 시각이 바뀐다")
+    @DisplayName("미루면 시도 횟수가 오르고 다음 확인 시각이 바뀌며 선점을 놓는다")
     void postpone() {
         OrderSaga saga = startedSaga();
 
@@ -61,6 +130,7 @@ class OrderSagaTest {
         assertThat(saga.getAttemptCount()).isEqualTo(1);
         assertThat(saga.getLastError()).isEqualTo("read timeout");
         assertThat(saga.getNextCheckAt()).isEqualTo(NOW.plusMinutes(5));
+        assertThat(saga.isClaimed(NOW)).isFalse();
     }
 
 }
