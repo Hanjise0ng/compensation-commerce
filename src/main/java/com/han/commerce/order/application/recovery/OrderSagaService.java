@@ -5,6 +5,7 @@ import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.order.application.recovery.dto.RecoveryTarget;
+import com.han.commerce.order.application.recovery.dto.SagaClaim;
 import com.han.commerce.order.application.recovery.policy.RecoveryPolicy;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
@@ -15,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class OrderSagaService {
@@ -44,16 +46,59 @@ public class OrderSagaService {
         OrderSaga saga = findSaga(sagaId);
         Order order = orderRepository.findById(saga.getOrderId())
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
-        return new RecoveryTarget(saga.getId(), saga.getStatus(), order.getId(), order.getOrderNo(),
+        return new RecoveryTarget(saga.getStatus(), order.getId(), order.getOrderNo(),
                 saga.getPaymentKey(), order.getPayAmount());
     }
 
     @Transactional
-    public RecoveryOutcome recordCancelFailure(Long sagaId, String reason) {
+    public Optional<SagaClaim> claim(Long sagaId) {
         OrderSaga saga = findSagaForUpdate(sagaId);
-        if (!saga.isCompensating()) {
+        LocalDateTime now = clockHolder.now();
+        if (!saga.claim(now, now.plus(recoveryPolicy.claimLease()))) {
+            return Optional.empty();
+        }
+        return Optional.of(new SagaClaim(saga.getId(), saga.getClaimSeq()));
+    }
+
+    @Transactional
+    public RecoveryOutcome recordCancelFailure(SagaClaim claim, String reason) {
+        OrderSaga saga = findSagaForUpdate(claim.sagaId());
+        if (!saga.isCompensating() || !saga.holdsClaim(claim.seq())) {
             return RecoveryOutcome.SKIPPED;
         }
+        return delayCancel(saga, reason);
+    }
+
+    @Transactional
+    public RecoveryOutcome postpone(SagaClaim claim, String reason) {
+        OrderSaga saga = findSagaForUpdate(claim.sagaId());
+        if (!saga.isInProgress() || !saga.holdsClaim(claim.seq())) {
+            return RecoveryOutcome.SKIPPED;
+        }
+        return delayCheck(saga, reason);
+    }
+
+    @Transactional
+    public RecoveryOutcome recordFailure(SagaClaim claim, String reason) {
+        OrderSaga saga = findSagaForUpdate(claim.sagaId());
+        if (!saga.holdsClaim(claim.seq())) {
+            return RecoveryOutcome.SKIPPED;
+        }
+        if (saga.isInProgress()) {
+            return delayCheck(saga, reason);
+        }
+        if (saga.isCompensating()) {
+            return delayCancel(saga, reason);
+        }
+        return RecoveryOutcome.SKIPPED;
+    }
+
+    private RecoveryOutcome delayCheck(OrderSaga saga, String reason) {
+        saga.postpone(reason, clockHolder.now().plus(recoveryPolicy.retryDelay(saga.getAttemptCount() + 1)));
+        return RecoveryOutcome.POSTPONED;
+    }
+
+    private RecoveryOutcome delayCancel(OrderSaga saga, String reason) {
         LocalDateTime now = clockHolder.now();
         int attempt = saga.getAttemptCount() + 1;
         if (recoveryPolicy.isCancelExhausted(attempt)) {
@@ -62,16 +107,6 @@ public class OrderSagaService {
         }
         saga.postpone(reason, now.plus(recoveryPolicy.cancelRetryDelay(attempt)));
         return RecoveryOutcome.CANCEL_POSTPONED;
-    }
-
-    @Transactional
-    public RecoveryOutcome postpone(Long sagaId, String reason) {
-        OrderSaga saga = findSagaForUpdate(sagaId);
-        if (!saga.isInProgress()) {
-            return RecoveryOutcome.SKIPPED;
-        }
-        saga.postpone(reason, clockHolder.now().plus(recoveryPolicy.retryDelay(saga.getAttemptCount() + 1)));
-        return RecoveryOutcome.POSTPONED;
     }
 
     private OrderSaga findSaga(Long sagaId) {

@@ -5,9 +5,9 @@ import com.han.commerce.order.application.checkout.dto.PaymentAttempt;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmResult;
 import com.han.commerce.order.application.compensation.OrderCompensationService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.Approved;
 import com.han.commerce.payment.application.port.result.Declined;
-import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.PaymentResult;
 import com.han.commerce.payment.application.port.result.Unknown;
 import org.springframework.stereotype.Component;
@@ -36,7 +36,7 @@ public class OrderPaymentSaga {
         PaymentResult result = paymentGateway.confirm(attempt.toRequest());
 
         return switch (result) {
-            case Approved approved -> toResult(attempt, paymentFinisher.finish(attempt.orderId(), approved));
+            case Approved approved -> toResult(attempt, paymentFinisher.finish(attempt.claim(), attempt.orderId(), approved));
             case Declined declined -> {
                 compensationService.compensate(attempt.orderId(), declined.code(), declined.message());
                 yield PaymentConfirmResult.failed(attempt.orderNo(), declined.message());

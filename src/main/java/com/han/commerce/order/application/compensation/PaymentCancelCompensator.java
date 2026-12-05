@@ -3,6 +3,7 @@ package com.han.commerce.order.application.compensation;
 import com.han.commerce.order.application.compensation.dto.CancelTarget;
 import com.han.commerce.order.application.recovery.OrderSagaService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.order.application.recovery.dto.SagaClaim;
 import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.CancelFailed;
 import com.han.commerce.payment.application.port.result.CancelResult;
@@ -29,8 +30,8 @@ public class PaymentCancelCompensator {
         this.paymentGateway = paymentGateway;
     }
 
-    public RecoveryOutcome run(Long sagaId) {
-        Optional<CancelTarget> found = cancelService.loadTarget(sagaId);
+    public RecoveryOutcome run(SagaClaim claim) {
+        Optional<CancelTarget> found = cancelService.loadTarget(claim);
         if (found.isEmpty()) {
             return RecoveryOutcome.SKIPPED;
         }
@@ -40,7 +41,7 @@ public class PaymentCancelCompensator {
 
         return switch (result) {
             case Canceled canceled -> completeCancel(target.orderId(), canceled);
-            case CancelFailed failed -> sagaService.recordCancelFailure(sagaId, failed.reason());
+            case CancelFailed failed -> sagaService.recordCancelFailure(claim, failed.reason());
         };
     }
 
