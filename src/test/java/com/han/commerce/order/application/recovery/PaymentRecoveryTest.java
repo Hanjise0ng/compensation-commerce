@@ -11,8 +11,8 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.order.domain.Order;
-import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.OrderStatus;
+import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
@@ -136,10 +136,44 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("PG에 결제 기록이 없으면 복구가 보상을 실행해 자원을 돌려준다")
-    void compensatesWhenPaymentNotFound() {
+    @DisplayName("PG에 결제 기록이 아직 없으면 실패로 확정하지 않고 다음 확인으로 미룬다")
+    void postponesWhenPaymentNotCompleted() {
+        PlaceOrderResult placed = placeOrderAndTimeout();
+        int reservedBefore = findStock().getReserved();
+        clock.advance(Duration.ofMinutes(1));
+        paymentGateway.inquiryWillFindNothing();
+
+        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+
+        assertThat(outcome).isEqualTo(RecoveryOutcome.POSTPONED);
+        assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAYING);
+        assertThat(findStock().getReserved()).isEqualTo(reservedBefore);
+        assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.STARTED);
+        assertThat(findSaga(placed).getAttemptCount()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("기록이 없다고 미룬 뒤에 승인이 확인되면 주문을 확정한다")
+    void confirmsWhenApprovalAppearsAfterNotCompleted() {
         PlaceOrderResult placed = placeOrderAndTimeout();
         clock.advance(Duration.ofMinutes(1));
+        paymentGateway.inquiryWillFindNothing();
+        recoveryService.recover(findSaga(placed).getId());
+
+        clock.advance(Duration.ofMinutes(1));
+        paymentGateway.inquiryWillFindApproved();
+        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+
+        assertThat(outcome).isEqualTo(RecoveryOutcome.CONFIRMED);
+        assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAID);
+        assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPLETED);
+    }
+
+    @Test
+    @DisplayName("결제를 시도한 지 10분이 지나도 PG에 기록이 없으면 보상을 실행해 자원을 돌려준다")
+    void compensatesWhenNotCompletedPastLimit() {
+        PlaceOrderResult placed = placeOrderAndTimeout();
+        clock.advance(Duration.ofMinutes(10));
         paymentGateway.inquiryWillFindNothing();
 
         RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());

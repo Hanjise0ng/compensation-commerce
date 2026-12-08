@@ -56,7 +56,7 @@ public class FakePaymentGateway implements PaymentGateway {
     }
 
     public void inquiryWillFindNothing() {
-        this.inquiryScripted = new Declined("PAYMENT_NOT_FOUND", "PG에 결제 기록이 없습니다.");
+        this.inquiryScripted = new NotCompleted("PG에 결제 기록이 없습니다.");
     }
 
     public void inquiryWillTimeout() {
