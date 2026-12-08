@@ -12,15 +12,18 @@ public class RecoveryPolicy {
     private final Duration cancelRetryBase;
     private final Duration maxDelay;
     private final int maxCancelAttempts;
+    private final Duration claimLease;
 
     public RecoveryPolicy(@Value("${commerce.payment.recover-after:PT1M}") Duration recoverAfter,
                           @Value("${commerce.payment.cancel-retry-base:PT10S}") Duration cancelRetryBase,
                           @Value("${commerce.payment.max-retry-delay:PT10M}") Duration maxDelay,
-                          @Value("${commerce.payment.max-cancel-attempts:5}") int maxCancelAttempts) {
+                          @Value("${commerce.payment.max-cancel-attempts:5}") int maxCancelAttempts,
+                          @Value("${commerce.payment.claim-lease:PT30S}") Duration claimLease) {
         this.recoverAfter = recoverAfter;
         this.cancelRetryBase = cancelRetryBase;
         this.maxDelay = maxDelay;
         this.maxCancelAttempts = maxCancelAttempts;
+        this.claimLease = claimLease;
     }
 
     public Duration firstCheckDelay() {
@@ -37,6 +40,10 @@ public class RecoveryPolicy {
 
     public boolean isCancelExhausted(int attemptCount) {
         return attemptCount >= maxCancelAttempts;
+    }
+
+    public Duration claimLease() {
+        return claimLease;
     }
 
     private Duration backoff(Duration base, int attemptCount) {

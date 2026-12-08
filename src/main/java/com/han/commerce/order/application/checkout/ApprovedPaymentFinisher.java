@@ -4,6 +4,7 @@ import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.order.application.compensation.PaymentCancelCompensator;
 import com.han.commerce.order.application.compensation.PaymentCancelService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.order.application.recovery.dto.SagaClaim;
 import com.han.commerce.payment.application.port.result.Approved;
 import org.springframework.stereotype.Component;
 
@@ -22,22 +23,24 @@ public class ApprovedPaymentFinisher {
         this.cancelCompensator = cancelCompensator;
     }
 
-    public RecoveryOutcome finish(Long orderId, Approved approved) {
+    public RecoveryOutcome finish(SagaClaim claim, Long orderId, Approved approved) {
         try {
             return switch (confirmService.confirm(orderId, approved)) {
                 case APPLIED -> RecoveryOutcome.CONFIRMED;
                 case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
             };
         } catch (DomainException ruleViolation) {
-            return cancelPayment(orderId, approved, ruleViolation);
+            return cancelPayment(claim, orderId, approved, ruleViolation);
         }
     }
 
-    private RecoveryOutcome cancelPayment(Long orderId, Approved approved, DomainException ruleViolation) {
+    private RecoveryOutcome cancelPayment(SagaClaim claim, Long orderId, Approved approved,
+                                          DomainException ruleViolation) {
         String reason = "주문 확정 실패: " + ruleViolation.getErrorCode().name();
-        return cancelService.request(orderId, approved.approvedAmount(), reason)
-                .map(cancelCompensator::run)
-                .orElse(RecoveryOutcome.SKIPPED);
+        return switch (cancelService.request(claim, orderId, approved.approvedAmount(), reason)) {
+            case APPLIED -> cancelCompensator.run(claim);
+            case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
+        };
     }
 
 }

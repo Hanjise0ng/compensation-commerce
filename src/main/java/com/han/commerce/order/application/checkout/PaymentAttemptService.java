@@ -6,6 +6,7 @@ import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.checkout.dto.PaymentAttempt;
+import com.han.commerce.order.application.recovery.dto.SagaClaim;
 import com.han.commerce.order.application.recovery.policy.RecoveryPolicy;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
@@ -49,10 +50,11 @@ public class PaymentAttemptService {
         paymentService.attempt(order.getId(), command.paymentKey());
 
         LocalDateTime now = clockHolder.now();
-        sagaRepository.save(OrderSaga.start(order.getId(), command.paymentKey(), now,
-                now.plus(recoveryPolicy.firstCheckDelay())));
+        OrderSaga saga = sagaRepository.save(OrderSaga.start(order.getId(), command.paymentKey(), now,
+                now.plus(recoveryPolicy.firstCheckDelay()), now.plus(recoveryPolicy.claimLease())));
 
-        return new PaymentAttempt(order.getId(), order.getOrderNo(), command.paymentKey(), order.getPayAmount());
+        return new PaymentAttempt(order.getId(), order.getOrderNo(), command.paymentKey(), order.getPayAmount(),
+                new SagaClaim(saga.getId(), saga.getClaimSeq()));
     }
 
 }

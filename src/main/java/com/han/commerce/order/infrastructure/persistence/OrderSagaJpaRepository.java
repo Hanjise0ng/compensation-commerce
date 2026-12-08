@@ -32,6 +32,7 @@ public interface OrderSagaJpaRepository extends OrderSagaRepository, JpaReposito
             SELECT id
             FROM order_saga
             WHERE next_check_at <= :now
+              AND (claimed_until IS NULL OR claimed_until <= :now)
             ORDER BY next_check_at
             LIMIT :limit
             """, nativeQuery = true)

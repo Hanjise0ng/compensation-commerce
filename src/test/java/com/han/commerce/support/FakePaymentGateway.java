@@ -25,6 +25,7 @@ public class FakePaymentGateway implements PaymentGateway {
     private volatile String cancelFailure;
     private volatile Money lastCanceledAmount;
     private volatile long delayMs;
+    private volatile Runnable duringNextCancel;
 
     public FakePaymentGateway(ClockHolder clockHolder) {
         this.clockHolder = clockHolder;
@@ -70,6 +71,10 @@ public class FakePaymentGateway implements PaymentGateway {
         this.cancelFailure = reason;
     }
 
+    public void duringNextCancel(Runnable action) {
+        this.duringNextCancel = action;
+    }
+
     public void delay(long delayMs) {
         this.delayMs = delayMs;
     }
@@ -80,6 +85,7 @@ public class FakePaymentGateway implements PaymentGateway {
         this.cancelFailure = null;
         this.lastCanceledAmount = null;
         this.delayMs = 0;
+        this.duringNextCancel = null;
         this.callCount.set(0);
         this.inquiryCount.set(0);
         this.cancelCount.set(0);
@@ -124,10 +130,19 @@ public class FakePaymentGateway implements PaymentGateway {
     public CancelResult cancel(PaymentCancelRequest request) {
         cancelCount.incrementAndGet();
         lastCanceledAmount = request.amount();
+        runDuringCancel();
         if (cancelFailure != null) {
             return new CancelFailed(cancelFailure);
         }
         return new Canceled(clockHolder.now());
+    }
+
+    private void runDuringCancel() {
+        Runnable action = duringNextCancel;
+        duringNextCancel = null;
+        if (action != null) {
+            action.run();
+        }
     }
 
     private void sleep() {

@@ -186,6 +186,8 @@ CREATE TABLE IF NOT EXISTS order_saga (
     status         VARCHAR(30)  NOT NULL COMMENT 'STARTED, COMPLETED, COMPENSATING, COMPENSATED, COMPENSATION_FAILED',
     attempt_count  INT          NOT NULL DEFAULT 0 COMMENT '복구를 시도했으나 결론을 못 낸 횟수',
     next_check_at  DATETIME(6)  NULL COMMENT '복구 워커가 이 시각 이후에 확인한다. 끝난 사가는 NULL',
+    claimed_until  DATETIME(6)  NULL COMMENT '이 시각까지 한 실행자가 맡고 있다. 맡은 쪽이 없으면 NULL',
+    claim_seq      BIGINT       NOT NULL DEFAULT 0 COMMENT '맡을 때마다 1씩 오른다. 맡은 쪽이 자기 차례인지 확인하는 번호',
     last_error     VARCHAR(255) NULL,
     started_at     DATETIME(6)  NOT NULL,
     finished_at    DATETIME(6)  NULL,

@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class RecoveryPolicyTest {
 
     private final RecoveryPolicy policy = new RecoveryPolicy(
-            Duration.ofMinutes(1), Duration.ofSeconds(10), Duration.ofMinutes(10), 5);
+            Duration.ofMinutes(1), Duration.ofSeconds(10), Duration.ofMinutes(10), 5, Duration.ofSeconds(30));
 
     @Test
     @DisplayName("취소 재시도 간격은 10초에서 시작해 두 배씩 늘어난다")
