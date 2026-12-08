@@ -4,13 +4,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RecoveryPolicyTest {
 
     private final RecoveryPolicy policy = new RecoveryPolicy(
-            Duration.ofMinutes(1), Duration.ofSeconds(10), Duration.ofMinutes(10), 5, Duration.ofSeconds(30));
+            Duration.ofMinutes(1), Duration.ofSeconds(10), Duration.ofMinutes(10), 5, Duration.ofSeconds(30),
+            Duration.ofMinutes(10));
 
     @Test
     @DisplayName("취소 재시도 간격은 10초에서 시작해 두 배씩 늘어난다")
@@ -35,6 +37,15 @@ class RecoveryPolicyTest {
     void cancelExhaustedAtLimit() {
         assertThat(policy.isCancelExhausted(4)).isFalse();
         assertThat(policy.isCancelExhausted(5)).isTrue();
+    }
+
+    @Test
+    @DisplayName("끝나지 않은 결제는 시도한 지 10분이 되어야 실패로 확정할 수 있다")
+    void notCompletedExpiresAtLimit() {
+        LocalDateTime startedAt = LocalDateTime.of(2026, 1, 1, 12, 0);
+
+        assertThat(policy.isNotCompletedExpired(startedAt, startedAt.plusMinutes(9).plusSeconds(59))).isFalse();
+        assertThat(policy.isNotCompletedExpired(startedAt, startedAt.plusMinutes(10))).isTrue();
     }
 
 }

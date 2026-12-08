@@ -46,7 +46,7 @@ public class OrderSagaService {
         OrderSaga saga = findSaga(sagaId);
         Order order = orderRepository.findById(saga.getOrderId())
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
-        return new RecoveryTarget(saga.getStatus(), order.getId(), order.getOrderNo(),
+        return new RecoveryTarget(saga.getStatus(), saga.getStartedAt(), order.getId(), order.getOrderNo(),
                 saga.getPaymentKey(), order.getPayAmount());
     }
 
