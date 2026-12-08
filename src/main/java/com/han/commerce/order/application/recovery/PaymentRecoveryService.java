@@ -1,14 +1,17 @@
 package com.han.commerce.order.application.recovery;
 
+import com.han.commerce.common.application.port.ClockHolder;
 import com.han.commerce.order.application.checkout.ApprovedPaymentFinisher;
 import com.han.commerce.order.application.compensation.OrderCompensationService;
 import com.han.commerce.order.application.compensation.PaymentCancelCompensator;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.order.application.recovery.dto.RecoveryTarget;
 import com.han.commerce.order.application.recovery.dto.SagaClaim;
+import com.han.commerce.order.application.recovery.policy.RecoveryPolicy;
 import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.Approved;
 import com.han.commerce.payment.application.port.result.Declined;
+import com.han.commerce.payment.application.port.result.NotCompleted;
 import com.han.commerce.payment.application.port.result.PaymentResult;
 import com.han.commerce.payment.application.port.result.Unknown;
 import org.springframework.stereotype.Service;
@@ -16,22 +19,30 @@ import org.springframework.stereotype.Service;
 @Service
 public class PaymentRecoveryService {
 
+    private static final String NOT_COMPLETED_CODE = "PAYMENT_NOT_COMPLETED";
+
     private final OrderSagaService sagaService;
     private final ApprovedPaymentFinisher paymentFinisher;
     private final OrderCompensationService compensationService;
     private final PaymentCancelCompensator cancelCompensator;
     private final PaymentGateway paymentGateway;
+    private final RecoveryPolicy recoveryPolicy;
+    private final ClockHolder clockHolder;
 
     public PaymentRecoveryService(OrderSagaService sagaService,
                                   ApprovedPaymentFinisher paymentFinisher,
                                   OrderCompensationService compensationService,
                                   PaymentCancelCompensator cancelCompensator,
-                                  PaymentGateway paymentGateway) {
+                                  PaymentGateway paymentGateway,
+                                  RecoveryPolicy recoveryPolicy,
+                                  ClockHolder clockHolder) {
         this.sagaService = sagaService;
         this.paymentFinisher = paymentFinisher;
         this.compensationService = compensationService;
         this.cancelCompensator = cancelCompensator;
         this.paymentGateway = paymentGateway;
+        this.recoveryPolicy = recoveryPolicy;
+        this.clockHolder = clockHolder;
     }
 
     public RecoveryOutcome recover(Long sagaId) {
@@ -70,13 +81,21 @@ public class PaymentRecoveryService {
         PaymentResult result = paymentGateway.inquire(target.toInquiryRequest());
         return switch (result) {
             case Approved approved -> paymentFinisher.finish(claim, target.orderId(), approved);
-            case Declined declined -> compensate(target.orderId(), declined);
+            case Declined declined -> compensate(target.orderId(), declined.code(), declined.message());
             case Unknown unknown -> sagaService.postpone(claim, unknown.reason());
+            case NotCompleted notCompleted -> resolveNotCompleted(claim, target, notCompleted);
         };
     }
 
-    private RecoveryOutcome compensate(Long orderId, Declined declined) {
-        return switch (compensationService.compensate(orderId, declined.code(), declined.message())) {
+    private RecoveryOutcome resolveNotCompleted(SagaClaim claim, RecoveryTarget target, NotCompleted notCompleted) {
+        if (recoveryPolicy.isNotCompletedExpired(target.sagaStartedAt(), clockHolder.now())) {
+            return compensate(target.orderId(), NOT_COMPLETED_CODE, notCompleted.reason());
+        }
+        return sagaService.postpone(claim, notCompleted.reason());
+    }
+
+    private RecoveryOutcome compensate(Long orderId, String failureCode, String reason) {
+        return switch (compensationService.compensate(orderId, failureCode, reason)) {
             case APPLIED -> RecoveryOutcome.COMPENSATED;
             case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
         };

@@ -8,6 +8,7 @@ import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.Approved;
 import com.han.commerce.payment.application.port.result.Declined;
+import com.han.commerce.payment.application.port.result.NotCompleted;
 import com.han.commerce.payment.application.port.result.PaymentResult;
 import com.han.commerce.payment.application.port.result.Unknown;
 import org.springframework.stereotype.Component;
@@ -42,6 +43,8 @@ public class OrderPaymentSaga {
                 yield PaymentConfirmResult.failed(attempt.orderNo(), declined.message());
             }
             case Unknown unknown -> PaymentConfirmResult.pending(attempt.orderNo(), "결제 결과를 확인하고 있습니다.");
+            case NotCompleted notCompleted ->
+                    PaymentConfirmResult.pending(attempt.orderNo(), "결제 결과를 확인하고 있습니다.");
         };
     }
 
