@@ -42,9 +42,10 @@ public class OrderPaymentSaga {
                 compensationService.compensate(attempt.orderId(), declined.code(), declined.message());
                 yield PaymentConfirmResult.failed(attempt.orderNo(), declined.message());
             }
-            case Unknown unknown -> PaymentConfirmResult.pending(attempt.orderNo(), "결제 결과를 확인하고 있습니다.");
+            case Unknown unknown ->
+                    PaymentConfirmResult.pending(attempt.orderNo(), PaymentConfirmNotice.CHECKING.getMessage());
             case NotCompleted notCompleted ->
-                    PaymentConfirmResult.pending(attempt.orderNo(), "결제 결과를 확인하고 있습니다.");
+                    PaymentConfirmResult.pending(attempt.orderNo(), PaymentConfirmNotice.CHECKING.getMessage());
         };
     }
 
@@ -52,10 +53,10 @@ public class OrderPaymentSaga {
         return switch (outcome) {
             case CONFIRMED -> PaymentConfirmResult.paid(attempt.orderNo());
             case CANCELED -> PaymentConfirmResult.failed(attempt.orderNo(),
-                    "주문을 완료하지 못해 결제를 취소했습니다.");
+                    PaymentConfirmNotice.CANCELED.getMessage());
             case CANCEL_POSTPONED, CANCEL_GAVE_UP -> PaymentConfirmResult.pending(attempt.orderNo(),
-                    "주문을 완료하지 못해 결제 취소를 진행하고 있습니다.");
-            default -> PaymentConfirmResult.pending(attempt.orderNo(), "결제 결과를 확인하고 있습니다.");
+                    PaymentConfirmNotice.CANCELING.getMessage());
+            default -> PaymentConfirmResult.pending(attempt.orderNo(), PaymentConfirmNotice.CHECKING.getMessage());
         };
     }
 
