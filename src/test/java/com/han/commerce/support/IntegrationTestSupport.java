@@ -25,14 +25,14 @@ public abstract class IntegrationTestSupport {
     protected FakePaymentGateway paymentGateway;
 
     @Autowired
-    protected FaultyStockService faultyStockService;
+    protected FaultyStockRepository faultyStockRepository;
 
     @BeforeEach
     void resetState() {
         databaseCleaner.clean();
         clock.reset();
         paymentGateway.reset();
-        faultyStockService.reset();
+        faultyStockRepository.reset();
     }
 
 }
