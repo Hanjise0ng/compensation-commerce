@@ -1,6 +1,7 @@
 package com.han.commerce.common.presentation;
 
 import com.han.commerce.common.domain.error.DomainException;
+import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.common.domain.error.ErrorType;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.http.HttpStatus;
@@ -13,16 +14,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(DomainException.class)
     public ProblemDetail handleDomainException(DomainException e) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(toStatus(e.getErrorCode().getType()), e.getMessage());
-        problem.setTitle(e.getErrorCode().name());
-        return problem;
+        return toProblem(e.getErrorCode(), e.getMessage());
     }
 
     @ExceptionHandler(ConcurrencyFailureException.class)
     public ProblemDetail handleConcurrencyFailure(ConcurrencyFailureException e) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
-                "다른 요청이 같은 데이터를 처리하고 있습니다. 잠시 후 다시 시도해 주세요.");
-        problem.setTitle("CONCURRENT_MODIFICATION");
+        ErrorCode errorCode = ErrorCode.CONCURRENT_MODIFICATION;
+        return toProblem(errorCode, errorCode.getMessage());
+    }
+
+    private ProblemDetail toProblem(ErrorCode errorCode, String detail) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(toStatus(errorCode.getType()), detail);
+        problem.setTitle(errorCode.name());
         return problem;
     }
 

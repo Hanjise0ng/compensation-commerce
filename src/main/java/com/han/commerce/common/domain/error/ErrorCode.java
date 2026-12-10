@@ -7,6 +7,7 @@ public enum ErrorCode {
     INVALID_COUPON(ErrorType.INVALID, "쿠폰 정책 값이 올바르지 않습니다."),
 
     UNAUTHENTICATED(ErrorType.UNAUTHENTICATED, "인증 정보가 없습니다."),
+    CONCURRENT_MODIFICATION(ErrorType.CONFLICT, "다른 요청이 같은 데이터를 처리하고 있습니다. 잠시 후 다시 시도해 주세요."),
 
     PRODUCT_NOT_FOUND(ErrorType.NOT_FOUND, "상품을 찾을 수 없습니다."),
     PRODUCT_NOT_ON_SALE(ErrorType.CONFLICT, "판매 중인 상품이 아닙니다."),
