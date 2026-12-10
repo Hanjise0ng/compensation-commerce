@@ -6,8 +6,8 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.application.recovery.PaymentRecoveryService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
-import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.OrderStatus;
+import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
@@ -58,7 +58,7 @@ class ConfirmFailureKindTest extends IntegrationTestSupport {
                 List.of(new PlaceOrderCommand.Item(product.getId(), 2)), null, 0));
         ConfirmPaymentCommand command = new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1",
                 placed.payAmount());
-        faultyStockService.failNextCommit();
+        faultyStockRepository.failNextLock();
 
         assertThatThrownBy(() -> paymentConfirm.confirm(command)).isInstanceOf(IllegalStateException.class);
 
