@@ -1,7 +1,7 @@
 package com.han.commerce.support;
 
 import com.han.commerce.order.application.placement.port.OrderNoGenerator;
-import com.han.commerce.order.infrastructure.generator.UuidOrderNoGenerator;
+import com.han.commerce.order.infrastructure.generator.RandomOrderNoGenerator;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
@@ -13,10 +13,10 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 @Primary
 public class SequenceOrderNoGenerator implements OrderNoGenerator {
 
-    private final UuidOrderNoGenerator delegate;
+    private final RandomOrderNoGenerator delegate;
     private final Queue<String> scripted = new ConcurrentLinkedQueue<>();
 
-    public SequenceOrderNoGenerator(UuidOrderNoGenerator delegate) {
+    public SequenceOrderNoGenerator(RandomOrderNoGenerator delegate) {
         this.delegate = delegate;
     }
 
