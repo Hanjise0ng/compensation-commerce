@@ -45,7 +45,7 @@ public class OrderExpirationService {
         }
         order.expire(clockHolder.now());
         resourceReleaser.release(order);
-        paymentService.fail(orderId, "ORDER_EXPIRED", "결제 기한 만료");
+        paymentService.fail(orderId, "ORDER_EXPIRED", order.getFailureReason());
         return TransitionOutcome.APPLIED;
     }
 
