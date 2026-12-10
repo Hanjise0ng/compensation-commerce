@@ -49,6 +49,10 @@ public class PaymentService {
         refundRepository.save(Refund.request(orderId, paymentKey, amount, reason, now));
     }
 
+    public boolean isCanceled(Long orderId) {
+        return findPayment(orderId).isCanceled();
+    }
+
     public RefundInfo getRefund(Long orderId) {
         return RefundInfo.from(findRefund(orderId));
     }

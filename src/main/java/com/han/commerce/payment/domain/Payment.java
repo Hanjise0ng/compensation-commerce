@@ -1,9 +1,9 @@
 package com.han.commerce.payment.domain;
 
+import com.han.commerce.common.domain.Money;
 import com.han.commerce.common.domain.entity.BaseEntity;
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
-import com.han.commerce.common.domain.Money;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -108,6 +108,10 @@ public class Payment extends BaseEntity {
 
     public PaymentStatus getStatus() {
         return status;
+    }
+
+    public boolean isCanceled() {
+        return status == PaymentStatus.CANCELED;
     }
 
     public String getFailureCode() {
