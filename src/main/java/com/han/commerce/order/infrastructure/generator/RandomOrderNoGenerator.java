@@ -4,24 +4,29 @@ import com.han.commerce.common.application.port.ClockHolder;
 import com.han.commerce.order.application.placement.port.OrderNoGenerator;
 import org.springframework.stereotype.Component;
 
+import java.security.SecureRandom;
 import java.time.format.DateTimeFormatter;
-import java.util.UUID;
+import java.util.HexFormat;
 
 @Component
-public class UuidOrderNoGenerator implements OrderNoGenerator {
+public class RandomOrderNoGenerator implements OrderNoGenerator {
 
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyyMMdd");
+    private static final HexFormat HEX = HexFormat.of().withUpperCase();
+    private static final int RANDOM_BYTES = 10;
 
+    private final SecureRandom random = new SecureRandom();
     private final ClockHolder clockHolder;
 
-    public UuidOrderNoGenerator(ClockHolder clockHolder) {
+    public RandomOrderNoGenerator(ClockHolder clockHolder) {
         this.clockHolder = clockHolder;
     }
 
     @Override
     public String generate() {
-        String random = UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
-        return "ORD-" + clockHolder.now().format(DATE) + "-" + random;
+        byte[] bytes = new byte[RANDOM_BYTES];
+        random.nextBytes(bytes);
+        return "ORD-" + clockHolder.now().format(DATE) + "-" + HEX.formatHex(bytes);
     }
 
 }
