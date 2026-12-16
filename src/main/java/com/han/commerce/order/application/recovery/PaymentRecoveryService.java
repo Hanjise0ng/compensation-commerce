@@ -8,6 +8,7 @@ import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.order.application.recovery.dto.RecoveryTarget;
 import com.han.commerce.order.application.recovery.dto.SagaClaim;
 import com.han.commerce.order.application.recovery.policy.RecoveryPolicy;
+import com.han.commerce.payment.application.dto.PaymentFailure;
 import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.Approved;
 import com.han.commerce.payment.application.port.result.Declined;
@@ -18,8 +19,6 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class PaymentRecoveryService {
-
-    private static final String NOT_COMPLETED_CODE = "PAYMENT_NOT_COMPLETED";
 
     private final OrderSagaService sagaService;
     private final ApprovedPaymentFinisher paymentFinisher;
@@ -81,7 +80,8 @@ public class PaymentRecoveryService {
         PaymentResult result = paymentGateway.inquire(target.toInquiryRequest());
         return switch (result) {
             case Approved approved -> paymentFinisher.finish(claim, target.orderId(), approved);
-            case Declined declined -> compensate(target.orderId(), declined.code(), declined.message());
+            case Declined declined -> compensate(target.orderId(),
+                    PaymentFailure.declined(declined.code(), declined.message()));
             case Unknown unknown -> sagaService.postpone(claim, unknown.reason());
             case NotCompleted notCompleted -> resolveNotCompleted(claim, target, notCompleted);
         };
@@ -89,13 +89,13 @@ public class PaymentRecoveryService {
 
     private RecoveryOutcome resolveNotCompleted(SagaClaim claim, RecoveryTarget target, NotCompleted notCompleted) {
         if (recoveryPolicy.isNotCompletedExpired(target.sagaStartedAt(), clockHolder.now())) {
-            return compensate(target.orderId(), NOT_COMPLETED_CODE, notCompleted.reason());
+            return compensate(target.orderId(), PaymentFailure.notCompleted(notCompleted.reason()));
         }
         return sagaService.postpone(claim, notCompleted.reason());
     }
 
-    private RecoveryOutcome compensate(Long orderId, String failureCode, String reason) {
-        return switch (compensationService.compensate(orderId, failureCode, reason)) {
+    private RecoveryOutcome compensate(Long orderId, PaymentFailure failure) {
+        return switch (compensationService.compensate(orderId, failure)) {
             case APPLIED -> RecoveryOutcome.COMPENSATED;
             case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
         };

@@ -42,10 +42,6 @@ public class PaymentService {
         findPayment(orderId).approve(method, approvedAt);
     }
 
-    public void fail(Long orderId, String failureCode, String failureMessage) {
-        findPayment(orderId).fail(failureCode, failureMessage);
-    }
-
     public void fail(Long orderId, PaymentFailure failure) {
         findPayment(orderId).fail(failure.reason(), failure.pgCode(), failure.message());
     }

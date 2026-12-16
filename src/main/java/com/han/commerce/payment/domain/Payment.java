@@ -72,13 +72,6 @@ public class Payment extends BaseEntity {
         this.approvedAt = approvedAt;
     }
 
-    public void fail(String failureCode, String failureMessage) {
-        requireStatus(PaymentStatus.READY);
-        this.status = PaymentStatus.FAILED;
-        this.failureCode = failureCode;
-        this.failureMessage = failureMessage;
-    }
-
     public void fail(PaymentFailureReason reason, String pgCode, String message) {
         requireStatus(PaymentStatus.READY);
         this.status = PaymentStatus.FAILED;

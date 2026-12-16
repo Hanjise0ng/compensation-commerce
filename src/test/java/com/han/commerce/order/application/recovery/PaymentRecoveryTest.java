@@ -16,6 +16,8 @@ import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
+import com.han.commerce.payment.domain.Payment;
+import com.han.commerce.payment.domain.PaymentFailureReason;
 import com.han.commerce.payment.domain.PaymentStatus;
 import com.han.commerce.payment.infrastructure.persistence.PaymentJpaRepository;
 import com.han.commerce.point.infrastructure.persistence.PointWalletJpaRepository;
@@ -181,8 +183,10 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
         assertThat(outcome).isEqualTo(RecoveryOutcome.COMPENSATED);
         Order order = findOrder(placed);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.FAILED);
-        assertThat(paymentRepository.findByOrderId(order.getId()).orElseThrow().getStatus())
-                .isEqualTo(PaymentStatus.FAILED);
+        Payment payment = paymentRepository.findByOrderId(order.getId()).orElseThrow();
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(payment.getFailureReason()).isEqualTo(PaymentFailureReason.NOT_COMPLETED);
+        assertThat(payment.getFailureCode()).isNull();
         assertThat(findStock().getOnHand()).isEqualTo(10);
         assertThat(findStock().getReserved()).isEqualTo(0);
         assertThat(memberCouponRepository.findById(memberCouponId).orElseThrow().getStatus())

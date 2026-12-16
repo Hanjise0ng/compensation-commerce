@@ -31,7 +31,7 @@ class PaymentTest {
     @DisplayName("실패한 결제는 승인할 수 없다")
     void cannotApproveAfterFail() {
         Payment payment = Payment.ready(100L, Money.of(20_000));
-        payment.fail("REJECT_CARD", "한도 초과");
+        payment.fail(PaymentFailureReason.PG_DECLINED, "REJECT_CARD", "한도 초과");
 
         assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
         assertErrorCode(() -> payment.approve("CARD", NOW), ErrorCode.INVALID_PAYMENT_STATE);
@@ -63,7 +63,7 @@ class PaymentTest {
         assertThat(approved.getStatus()).isEqualTo(PaymentStatus.CANCELED);
 
         Payment failed = Payment.ready(101L, Money.of(20_000));
-        failed.fail("REJECT_CARD", "한도 초과");
+        failed.fail(PaymentFailureReason.PG_DECLINED, "REJECT_CARD", "한도 초과");
         assertErrorCode(() -> failed.cancel(NOW), ErrorCode.INVALID_PAYMENT_STATE);
     }
 
