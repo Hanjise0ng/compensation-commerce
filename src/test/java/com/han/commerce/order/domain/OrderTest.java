@@ -166,6 +166,43 @@ class OrderTest {
     }
 
     @Test
+    @DisplayName("결제 전 주문을 취소하면 취소 상태가 되고 취소 시각이 남으며 결제 기한이 사라진다")
+    void cancel() {
+        Order order = pendingOrder();
+
+        order.cancel(NOW.plusMinutes(3));
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELED);
+        assertThat(order.isCanceled()).isTrue();
+        assertThat(order.getCanceledAt()).isEqualTo(NOW.plusMinutes(3));
+        assertThat(order.getExpiresAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("결제가 진행 중인 주문은 취소할 수 없다")
+    void cannotCancelWhilePaying() {
+        Order order = payingOrder();
+
+        assertErrorCode(() -> order.cancel(NOW), ErrorCode.PAYMENT_IN_PROGRESS);
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAYING);
+    }
+
+    @Test
+    @DisplayName("실패했거나 만료된 주문, 이미 취소한 주문은 취소할 수 없다")
+    void cannotCancelFinishedOrder() {
+        Order failed = payingOrder();
+        failed.fail("한도 초과");
+        Order expired = pendingOrder();
+        expired.expire(NOW.plusMinutes(16));
+        Order canceled = pendingOrder();
+        canceled.cancel(NOW);
+
+        assertErrorCode(() -> failed.cancel(NOW), ErrorCode.ORDER_NOT_CANCELABLE);
+        assertErrorCode(() -> expired.cancel(NOW), ErrorCode.ORDER_NOT_CANCELABLE);
+        assertErrorCode(() -> canceled.cancel(NOW), ErrorCode.ORDER_NOT_CANCELABLE);
+    }
+
+    @Test
     @DisplayName("상품별 주문 수량을 상품 ID 순서로 돌려준다")
     void quantityByProductId() {
         Order order = Order.place("ORD-1", "key-1", MEMBER_ID,

@@ -12,6 +12,10 @@ public record PaymentFailure(PaymentFailureReason reason, String pgCode, String 
         return new PaymentFailure(PaymentFailureReason.NOT_COMPLETED, null, pgReason);
     }
 
+    public static PaymentFailure orderCanceled() {
+        return new PaymentFailure(PaymentFailureReason.ORDER_CANCELED, null, null);
+    }
+
     public static PaymentFailure orderExpired() {
         return new PaymentFailure(PaymentFailureReason.ORDER_EXPIRED, null, null);
     }
