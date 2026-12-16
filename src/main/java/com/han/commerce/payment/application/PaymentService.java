@@ -3,6 +3,7 @@ package com.han.commerce.payment.application;
 import com.han.commerce.common.domain.Money;
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
+import com.han.commerce.payment.application.dto.PaymentFailure;
 import com.han.commerce.payment.application.dto.RefundInfo;
 import com.han.commerce.payment.domain.Payment;
 import com.han.commerce.payment.domain.PaymentRepository;
@@ -43,6 +44,10 @@ public class PaymentService {
 
     public void fail(Long orderId, String failureCode, String failureMessage) {
         findPayment(orderId).fail(failureCode, failureMessage);
+    }
+
+    public void fail(Long orderId, PaymentFailure failure) {
+        findPayment(orderId).fail(failure.reason(), failure.pgCode(), failure.message());
     }
 
     public void requestRefund(Long orderId, String paymentKey, Money amount, String reason, LocalDateTime now) {

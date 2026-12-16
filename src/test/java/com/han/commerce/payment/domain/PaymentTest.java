@@ -38,6 +38,23 @@ class PaymentTest {
     }
 
     @Test
+    @DisplayName("실패한 결제에는 실패 사유가 남고, PG가 준 코드는 따로 남는다")
+    void failRecordsReason() {
+        Payment declined = Payment.ready(100L, Money.of(20_000));
+        declined.fail(PaymentFailureReason.PG_DECLINED, "REJECT_CARD", "한도 초과");
+
+        assertThat(declined.getStatus()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(declined.getFailureReason()).isEqualTo(PaymentFailureReason.PG_DECLINED);
+        assertThat(declined.getFailureCode()).isEqualTo("REJECT_CARD");
+
+        Payment expired = Payment.ready(101L, Money.of(20_000));
+        expired.fail(PaymentFailureReason.ORDER_EXPIRED, null, null);
+
+        assertThat(expired.getFailureReason()).isEqualTo(PaymentFailureReason.ORDER_EXPIRED);
+        assertThat(expired.getFailureCode()).isNull();
+    }
+
+    @Test
     @DisplayName("READY와 APPROVED 결제만 취소할 수 있다")
     void cancel() {
         Payment approved = Payment.ready(100L, Money.of(20_000));
