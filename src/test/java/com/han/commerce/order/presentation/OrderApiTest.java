@@ -94,4 +94,52 @@ class OrderApiTest extends IntegrationTestSupport {
         assertThat(status).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    @DisplayName("결제 전 주문을 취소하면 200과 취소 상태를 응답하고, 조회해도 취소 상태다")
+    void cancelBeforePayment() {
+        Long memberId = fixtures.member();
+        Product product = fixtures.product("키보드", 10_000, 10);
+        Map created = client().post().uri("/api/orders")
+                .header("X-Member-Id", String.valueOf(memberId))
+                .header("Idempotency-Key", "key-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(orderBody(product.getId(), 1))
+                .retrieve()
+                .body(Map.class);
+
+        ResponseEntity<Map> canceled = client().post().uri("/api/orders/{orderNo}/cancel", created.get("orderNo"))
+                .header("X-Member-Id", String.valueOf(memberId))
+                .retrieve()
+                .toEntity(Map.class);
+
+        assertThat(canceled.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(canceled.getBody().get("status")).isEqualTo("CANCELED");
+        Map detail = client().get().uri("/api/orders/{orderNo}", created.get("orderNo"))
+                .header("X-Member-Id", String.valueOf(memberId))
+                .retrieve()
+                .body(Map.class);
+        assertThat(detail.get("status")).isEqualTo("CANCELED");
+    }
+
+    @Test
+    @DisplayName("다른 회원의 주문을 취소하려 하면 403을 응답한다")
+    void cancelForbidden() {
+        Long owner = fixtures.member();
+        Long other = fixtures.member();
+        Product product = fixtures.product("키보드", 10_000, 10);
+        Map created = client().post().uri("/api/orders")
+                .header("X-Member-Id", String.valueOf(owner))
+                .header("Idempotency-Key", "key-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(orderBody(product.getId(), 1))
+                .retrieve()
+                .body(Map.class);
+
+        HttpStatusCode status = client().post().uri("/api/orders/{orderNo}/cancel", created.get("orderNo"))
+                .header("X-Member-Id", String.valueOf(other))
+                .exchange((request, response) -> response.getStatusCode());
+
+        assertThat(status).isEqualTo(HttpStatus.FORBIDDEN);
+    }
+
 }

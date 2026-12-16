@@ -2,10 +2,12 @@ package com.han.commerce.order.presentation;
 
 import com.han.commerce.auth.AuthenticatedMember;
 import com.han.commerce.auth.LoginMember;
+import com.han.commerce.order.application.cancellation.OrderCancelService;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.application.query.OrderQueryService;
 import com.han.commerce.order.presentation.request.PlaceOrderRequest;
+import com.han.commerce.order.presentation.response.OrderCancelResponse;
 import com.han.commerce.order.presentation.response.OrderDetailResponse;
 import com.han.commerce.order.presentation.response.PlaceOrderResponse;
 import jakarta.validation.Valid;
@@ -25,10 +27,14 @@ public class OrderController {
 
     private final OrderPlacementFacade placementFacade;
     private final OrderQueryService queryService;
+    private final OrderCancelService cancelService;
 
-    public OrderController(OrderPlacementFacade placementFacade, OrderQueryService queryService) {
+    public OrderController(OrderPlacementFacade placementFacade,
+                           OrderQueryService queryService,
+                           OrderCancelService cancelService) {
         this.placementFacade = placementFacade;
         this.queryService = queryService;
+        this.cancelService = cancelService;
     }
 
     @PostMapping
@@ -42,6 +48,11 @@ public class OrderController {
     @GetMapping("/{orderNo}")
     public OrderDetailResponse get(@LoginMember AuthenticatedMember member, @PathVariable String orderNo) {
         return OrderDetailResponse.from(queryService.getOrder(member.memberId(), orderNo));
+    }
+
+    @PostMapping("/{orderNo}/cancel")
+    public OrderCancelResponse cancel(@LoginMember AuthenticatedMember member, @PathVariable String orderNo) {
+        return OrderCancelResponse.from(cancelService.cancel(member.memberId(), orderNo));
     }
 
 }
