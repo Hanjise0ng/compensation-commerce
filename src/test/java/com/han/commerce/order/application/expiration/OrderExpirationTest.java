@@ -13,6 +13,8 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
+import com.han.commerce.payment.domain.Payment;
+import com.han.commerce.payment.domain.PaymentFailureReason;
 import com.han.commerce.payment.domain.PaymentStatus;
 import com.han.commerce.payment.infrastructure.persistence.PaymentJpaRepository;
 import com.han.commerce.point.infrastructure.persistence.PointWalletJpaRepository;
@@ -88,8 +90,10 @@ class OrderExpirationTest extends IntegrationTestSupport {
                 .isEqualTo(MemberCouponStatus.AVAILABLE);
         assertThat(pointWalletRepository.findByMemberId(memberId).orElseThrow().getBalance())
                 .isEqualTo(Money.of(5_000));
-        assertThat(paymentRepository.findByOrderId(orderId).orElseThrow().getStatus())
-                .isEqualTo(PaymentStatus.FAILED);
+        Payment payment = paymentRepository.findByOrderId(orderId).orElseThrow();
+        assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(payment.getFailureReason()).isEqualTo(PaymentFailureReason.ORDER_EXPIRED);
+        assertThat(payment.getFailureCode()).isNull();
         assertThat(expirationService.findExpiredOrderIds(50)).isEmpty();
     }
 

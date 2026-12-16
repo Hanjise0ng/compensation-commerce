@@ -14,6 +14,7 @@ import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.payment.domain.Payment;
+import com.han.commerce.payment.domain.PaymentFailureReason;
 import com.han.commerce.payment.domain.PaymentStatus;
 import com.han.commerce.payment.infrastructure.persistence.PaymentJpaRepository;
 import com.han.commerce.point.infrastructure.persistence.PointHistoryJpaRepository;
@@ -156,6 +157,7 @@ class OrderPaymentTest extends IntegrationTestSupport {
         assertThat(order.getStatus()).isEqualTo(OrderStatus.FAILED);
         Payment payment = paymentRepository.findByOrderId(order.getId()).orElseThrow();
         assertThat(payment.getStatus()).isEqualTo(PaymentStatus.FAILED);
+        assertThat(payment.getFailureReason()).isEqualTo(PaymentFailureReason.PG_DECLINED);
         assertThat(payment.getFailureCode()).isEqualTo("REJECT_CARD_COMPANY");
 
         assertThat(findStock().getOnHand()).isEqualTo(10);

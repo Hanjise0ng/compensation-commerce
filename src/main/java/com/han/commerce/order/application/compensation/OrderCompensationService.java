@@ -9,6 +9,7 @@ import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
 import com.han.commerce.payment.application.PaymentService;
+import com.han.commerce.payment.application.dto.PaymentFailure;
 import com.han.commerce.payment.application.dto.RefundInfo;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,16 +38,16 @@ public class OrderCompensationService {
     }
 
     @Transactional
-    public TransitionOutcome compensate(Long orderId, String failureCode, String reason) {
+    public TransitionOutcome compensate(Long orderId, PaymentFailure failure) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
         OrderSaga saga = findSaga(orderId);
         if (!saga.isInProgress()) {
             return TransitionOutcome.ALREADY_HANDLED;
         }
-        order.fail(reason);
+        order.fail(failure.message());
         resourceReleaser.release(order);
-        paymentService.fail(orderId, failureCode, reason);
+        paymentService.fail(orderId, failure);
         saga.compensated(clockHolder.now());
         return TransitionOutcome.APPLIED;
     }

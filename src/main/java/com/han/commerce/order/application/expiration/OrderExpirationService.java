@@ -8,6 +8,7 @@ import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.payment.application.PaymentService;
+import com.han.commerce.payment.application.dto.PaymentFailure;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,7 +46,7 @@ public class OrderExpirationService {
         }
         order.expire(clockHolder.now());
         resourceReleaser.release(order);
-        paymentService.fail(orderId, "ORDER_EXPIRED", order.getFailureReason());
+        paymentService.fail(orderId, PaymentFailure.orderExpired());
         return TransitionOutcome.APPLIED;
     }
 

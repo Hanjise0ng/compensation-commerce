@@ -35,6 +35,9 @@ public class Payment extends BaseEntity {
     @Enumerated(EnumType.STRING)
     private PaymentStatus status;
 
+    @Enumerated(EnumType.STRING)
+    private PaymentFailureReason failureReason;
+
     private String failureCode;
 
     private String failureMessage;
@@ -69,11 +72,12 @@ public class Payment extends BaseEntity {
         this.approvedAt = approvedAt;
     }
 
-    public void fail(String failureCode, String failureMessage) {
+    public void fail(PaymentFailureReason reason, String pgCode, String message) {
         requireStatus(PaymentStatus.READY);
         this.status = PaymentStatus.FAILED;
-        this.failureCode = failureCode;
-        this.failureMessage = failureMessage;
+        this.failureReason = reason;
+        this.failureCode = pgCode;
+        this.failureMessage = message;
     }
 
     public void cancel(LocalDateTime canceledAt) {
@@ -112,6 +116,10 @@ public class Payment extends BaseEntity {
 
     public boolean isCanceled() {
         return status == PaymentStatus.CANCELED;
+    }
+
+    public PaymentFailureReason getFailureReason() {
+        return failureReason;
     }
 
     public String getFailureCode() {

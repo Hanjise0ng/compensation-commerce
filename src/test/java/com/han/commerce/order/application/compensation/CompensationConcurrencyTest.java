@@ -11,6 +11,7 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
+import com.han.commerce.payment.application.dto.PaymentFailure;
 import com.han.commerce.point.infrastructure.persistence.PointHistoryJpaRepository;
 import com.han.commerce.point.infrastructure.persistence.PointWalletJpaRepository;
 import com.han.commerce.product.domain.Product;
@@ -87,7 +88,8 @@ class CompensationConcurrencyTest extends IntegrationTestSupport {
                 try {
                     start.await();
                     TransitionOutcome outcome =
-                            compensationService.compensate(orderId, "REJECT_CARD_COMPANY", "한도 초과");
+                            compensationService.compensate(orderId,
+                                    PaymentFailure.declined("REJECT_CARD_COMPANY", "한도 초과"));
                     if (outcome == TransitionOutcome.APPLIED) {
                         compensated.incrementAndGet();
                     } else {
