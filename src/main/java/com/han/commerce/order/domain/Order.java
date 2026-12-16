@@ -133,6 +133,13 @@ public class Order extends BaseEntity {
         this.expiresAt = null;
     }
 
+    public void cancel(LocalDateTime now) {
+        requireCancelableFrom(OrderStatus.PENDING);
+        this.status = OrderStatus.CANCELED;
+        this.canceledAt = now;
+        this.expiresAt = null;
+    }
+
     public boolean isPending() {
         return status == OrderStatus.PENDING;
     }
@@ -141,11 +148,24 @@ public class Order extends BaseEntity {
         return status == OrderStatus.PAYING;
     }
 
+    public boolean isCanceled() {
+        return status == OrderStatus.CANCELED;
+    }
+
     private void requirePending() {
         if (isPaying()) {
             throw new DomainException(ErrorCode.PAYMENT_IN_PROGRESS, orderNo);
         }
         requireStatus(OrderStatus.PENDING);
+    }
+
+    private void requireCancelableFrom(OrderStatus cancelable) {
+        if (isPaying()) {
+            throw new DomainException(ErrorCode.PAYMENT_IN_PROGRESS, orderNo);
+        }
+        if (status != cancelable) {
+            throw new DomainException(ErrorCode.ORDER_NOT_CANCELABLE, orderNo + ", 현재 " + status);
+        }
     }
 
     private void requireStatus(OrderStatus expected) {
@@ -231,6 +251,10 @@ public class Order extends BaseEntity {
 
     public LocalDateTime getPaidAt() {
         return paidAt;
+    }
+
+    public LocalDateTime getCanceledAt() {
+        return canceledAt;
     }
 
     public List<OrderItem> getItems() {
