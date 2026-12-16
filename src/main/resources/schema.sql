@@ -165,7 +165,7 @@ CREATE TABLE IF NOT EXISTS payment (
     method           VARCHAR(30)  NULL,
     amount           BIGINT       NOT NULL,
     status           VARCHAR(30)  NOT NULL COMMENT 'READY, APPROVED, FAILED, CANCELED',
-    failure_reason   VARCHAR(30)  NULL COMMENT '실패로 닫힌 이유. PG_DECLINED, NOT_COMPLETED, ORDER_EXPIRED',
+    failure_reason   VARCHAR(30)  NULL COMMENT '실패로 닫힌 이유. PG_DECLINED, NOT_COMPLETED, ORDER_CANCELED, ORDER_EXPIRED',
     failure_code     VARCHAR(50)  NULL COMMENT 'PG가 준 거절 코드. PG가 거절한 건에만 있다',
     failure_message  VARCHAR(255) NULL COMMENT 'PG가 준 설명. 우리가 닫은 건이면 비어 있다',
     approved_at      DATETIME(6)  NULL,

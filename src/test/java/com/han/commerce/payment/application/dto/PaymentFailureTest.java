@@ -13,6 +13,7 @@ class PaymentFailureTest {
     void onlyDeclinedCarriesPgCode() {
         PaymentFailure declined = PaymentFailure.declined("REJECT_CARD_COMPANY", "한도 초과");
         PaymentFailure notCompleted = PaymentFailure.notCompleted("PG에 결제 기록이 없습니다");
+        PaymentFailure canceled = PaymentFailure.orderCanceled();
         PaymentFailure expired = PaymentFailure.orderExpired();
 
         assertThat(declined.reason()).isEqualTo(PaymentFailureReason.PG_DECLINED);
@@ -22,6 +23,10 @@ class PaymentFailureTest {
         assertThat(notCompleted.reason()).isEqualTo(PaymentFailureReason.NOT_COMPLETED);
         assertThat(notCompleted.pgCode()).isNull();
         assertThat(notCompleted.message()).isEqualTo("PG에 결제 기록이 없습니다");
+
+        assertThat(canceled.reason()).isEqualTo(PaymentFailureReason.ORDER_CANCELED);
+        assertThat(canceled.pgCode()).isNull();
+        assertThat(canceled.message()).isNull();
 
         assertThat(expired.reason()).isEqualTo(PaymentFailureReason.ORDER_EXPIRED);
         assertThat(expired.pgCode()).isNull();
