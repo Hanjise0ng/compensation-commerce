@@ -5,6 +5,7 @@ public enum RecoveryOutcome {
     COMPENSATED,
     POSTPONED,
     SKIPPED,
+    CANCEL_REQUESTED,
     CANCELED,
     CANCEL_POSTPONED,
     CANCEL_GAVE_UP

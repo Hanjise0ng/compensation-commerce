@@ -4,6 +4,8 @@ import com.han.commerce.common.domain.Money;
 import com.han.commerce.coupon.domain.MemberCouponStatus;
 import com.han.commerce.coupon.infrastructure.persistence.MemberCouponJpaRepository;
 import com.han.commerce.order.application.checkout.OrderPaymentSaga;
+import com.han.commerce.order.application.recovery.OrderSagaService;
+import com.han.commerce.order.application.checkout.PaymentConfirmNotice;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmResult;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmStatus;
@@ -47,6 +49,9 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
 
     @Autowired
     private PaymentRecoveryService recoveryService;
+
+    @Autowired
+    private OrderSagaService sagaService;
 
     @Autowired
     private OrderJpaRepository orderRepository;
@@ -106,25 +111,51 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
         return stockRepository.findByProductId(product.getId()).orElseThrow();
     }
 
+    private PlaceOrderResult placeOrderAndFailToConfirm() {
+        PlaceOrderResult placed = placeOrder();
+        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
+        paymentConfirm.confirm(confirmCommand(placed));
+        return placed;
+    }
+
     @Test
-    @DisplayName("PG는 승인했는데 주문 확정이 실패하면 결제를 취소하고 자원을 돌려준다")
-    void cancelsPaymentWhenConfirmFails() {
+    @DisplayName("PG는 승인했는데 주문 확정이 실패하면 요청은 결제 취소를 기록만 하고 PG 취소를 부르지 않는다")
+    void requestOnlyRecordsCancel() {
         PlaceOrderResult placed = placeOrder();
         long approvedAmount = placed.payAmount() - 1_000;
         paymentGateway.willApproveAmount(approvedAmount);
 
         PaymentConfirmResult result = paymentConfirm.confirm(confirmCommand(placed));
 
-        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.FAILED);
-        assertThat(paymentGateway.cancelCount()).isEqualTo(1);
-        assertThat(paymentGateway.lastCanceledAmount()).isEqualTo(Money.of(approvedAmount));
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PENDING);
+        assertThat(result.message()).isEqualTo(PaymentConfirmNotice.CANCELING.getMessage());
+        assertThat(paymentGateway.cancelCount()).isEqualTo(0);
+        assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAYING);
+        assertThat(paymentStatus(placed)).isEqualTo(PaymentStatus.READY);
+        Refund refund = findRefund(placed);
+        assertThat(refund.getStatus()).isEqualTo(RefundStatus.REQUESTED);
+        assertThat(refund.getAmount()).isEqualTo(Money.of(approvedAmount));
+        assertThat(findStock().getReserved()).isEqualTo(2);
+        OrderSaga saga = findSaga(placed);
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATING);
+        assertThat(saga.getClaimedUntil()).isNull();
+        assertThat(saga.getAttemptCount()).isEqualTo(0);
+        assertThat(sagaService.findDueSagaIds(10)).containsExactly(saga.getId());
+    }
 
+    @Test
+    @DisplayName("기록된 결제 취소는 복구 워커가 PG에 요청하고, 취소되면 주문을 실패로 닫고 자원을 돌려준다")
+    void workerCancelsAndCompensates() {
+        PlaceOrderResult placed = placeOrderAndFailToConfirm();
+
+        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+
+        assertThat(outcome).isEqualTo(RecoveryOutcome.CANCELED);
+        assertThat(paymentGateway.cancelCount()).isEqualTo(1);
+        assertThat(paymentGateway.lastCanceledAmount()).isEqualTo(Money.of(placed.payAmount() - 1_000));
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.FAILED);
         assertThat(paymentStatus(placed)).isEqualTo(PaymentStatus.CANCELED);
-        Refund refund = findRefund(placed);
-        assertThat(refund.getStatus()).isEqualTo(RefundStatus.COMPLETED);
-        assertThat(refund.getAmount()).isEqualTo(Money.of(approvedAmount));
-
+        assertThat(findRefund(placed).getStatus()).isEqualTo(RefundStatus.COMPLETED);
         assertThat(findStock().getOnHand()).isEqualTo(10);
         assertThat(findStock().getReserved()).isEqualTo(0);
         assertThat(memberCouponRepository.findById(memberCouponId).orElseThrow().getStatus())
@@ -135,18 +166,27 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("복구 워커가 승인을 확인했지만 확정할 수 없으면 워커가 결제를 취소한다")
-    void recoveryCancelsWhenConfirmFails() {
+    @DisplayName("복구 워커가 승인을 확인했지만 확정할 수 없으면 취소를 기록하고, 다음 실행에서 PG에 취소를 요청한다")
+    void recoveryRecordsThenCancelsOnNextRun() {
         PlaceOrderResult placed = placeOrder();
         paymentGateway.willTimeout();
         paymentConfirm.confirm(confirmCommand(placed));
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillFindApprovedAmount(placed.payAmount() - 1_000);
+        Long sagaId = findSaga(placed).getId();
 
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        RecoveryOutcome first = recoveryService.recover(sagaId);
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.CANCELED);
+        assertThat(first).isEqualTo(RecoveryOutcome.CANCEL_REQUESTED);
+        assertThat(paymentGateway.cancelCount()).isEqualTo(0);
+        assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPENSATING);
+        assertThat(sagaService.findDueSagaIds(10)).containsExactly(sagaId);
+
+        RecoveryOutcome second = recoveryService.recover(sagaId);
+
+        assertThat(second).isEqualTo(RecoveryOutcome.CANCELED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(1);
+        assertThat(paymentGateway.inquiryCount()).isEqualTo(1);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.FAILED);
         assertThat(paymentStatus(placed)).isEqualTo(PaymentStatus.CANCELED);
         assertThat(findStock().getReserved()).isEqualTo(0);
@@ -156,13 +196,13 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     @Test
     @DisplayName("PG 취소가 실패하면 주문과 자원을 그대로 두고, 다음 시도에서 취소되면 마무리한다")
     void retriesCancelUntilItSucceeds() {
-        PlaceOrderResult placed = placeOrder();
-        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
+        PlaceOrderResult placed = placeOrderAndFailToConfirm();
         paymentGateway.cancelWillFail("PG 점검 중");
+        Long sagaId = findSaga(placed).getId();
 
-        PaymentConfirmResult result = paymentConfirm.confirm(confirmCommand(placed));
+        RecoveryOutcome failed = recoveryService.recover(sagaId);
 
-        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PENDING);
+        assertThat(failed).isEqualTo(RecoveryOutcome.CANCEL_POSTPONED);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAYING);
         assertThat(paymentStatus(placed)).isEqualTo(PaymentStatus.READY);
         assertThat(findRefund(placed).getStatus()).isEqualTo(RefundStatus.REQUESTED);
@@ -172,9 +212,9 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
         assertThat(saga.getAttemptCount()).isEqualTo(1);
         assertThat(saga.getLastError()).isEqualTo("PG 점검 중");
 
-        clock.advance(Duration.ofMinutes(1));
+        clock.advance(Duration.ofSeconds(10));
         paymentGateway.cancelWillSucceed();
-        RecoveryOutcome outcome = recoveryService.recover(saga.getId());
+        RecoveryOutcome outcome = recoveryService.recover(sagaId);
 
         assertThat(outcome).isEqualTo(RecoveryOutcome.CANCELED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(2);

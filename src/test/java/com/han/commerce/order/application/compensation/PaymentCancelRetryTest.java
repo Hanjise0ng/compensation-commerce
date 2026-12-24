@@ -65,7 +65,9 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
         paymentGateway.cancelWillFail("PG 점검 중");
         paymentConfirm.confirm(new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1",
                 placed.payAmount()));
-        return orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
+        Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
+        recoveryService.recover(findSaga(orderId).getId());
+        return orderId;
     }
 
     private OrderSaga findSaga(Long orderId) {

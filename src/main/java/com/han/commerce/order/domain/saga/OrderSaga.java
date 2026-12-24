@@ -68,13 +68,13 @@ public class OrderSaga extends BaseEntity {
         finish(SagaStatus.COMPENSATED, now);
     }
 
-    public void startCompensation(String reason, LocalDateTime now, LocalDateTime claimedUntil) {
+    public void startCompensation(String reason, LocalDateTime now) {
         requireStatus(SagaStatus.STARTED);
         this.status = SagaStatus.COMPENSATING;
         this.attemptCount = 0;
         this.lastError = truncate(reason);
         this.nextCheckAt = now;
-        this.claimedUntil = claimedUntil;
+        this.claimedUntil = null;
     }
 
     public void postpone(String reason, LocalDateTime nextCheckAt) {
