@@ -4,7 +4,6 @@ import com.han.commerce.common.domain.Money;
 import com.han.commerce.coupon.domain.MemberCouponStatus;
 import com.han.commerce.coupon.infrastructure.persistence.MemberCouponJpaRepository;
 import com.han.commerce.order.application.checkout.OrderPaymentSaga;
-import com.han.commerce.order.application.recovery.OrderSagaService;
 import com.han.commerce.order.application.checkout.PaymentConfirmNotice;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmResult;
@@ -12,12 +11,14 @@ import com.han.commerce.order.application.checkout.dto.PaymentConfirmStatus;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
+import com.han.commerce.order.application.recovery.OrderSagaService;
 import com.han.commerce.order.application.recovery.PaymentRecoveryService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.order.domain.Order;
-import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.OrderStatus;
+import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.domain.PaymentStatus;
@@ -96,7 +97,7 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     }
 
     private OrderSaga findSaga(PlaceOrderResult placed) {
-        return sagaRepository.findByOrderId(findOrder(placed).getId()).orElseThrow();
+        return sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, findOrder(placed).getId()).orElseThrow();
     }
 
     private Refund findRefund(PlaceOrderResult placed) {

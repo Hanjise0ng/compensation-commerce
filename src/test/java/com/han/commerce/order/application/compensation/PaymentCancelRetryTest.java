@@ -9,9 +9,10 @@ import com.han.commerce.order.application.recovery.OrderSagaService;
 import com.han.commerce.order.application.recovery.PaymentRecoveryService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.order.domain.Order;
-import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.OrderStatus;
+import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.domain.refund.RefundStatus;
@@ -71,7 +72,7 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
     }
 
     private OrderSaga findSaga(Long orderId) {
-        return sagaRepository.findByOrderId(orderId).orElseThrow();
+        return sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow();
     }
 
     @Test

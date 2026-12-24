@@ -10,6 +10,7 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.application.recovery.PaymentRecoveryService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import com.han.commerce.order.application.recovery.dto.SagaClaim;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.application.port.result.Approved;
@@ -120,7 +121,7 @@ class PaymentConfirmResultTest extends IntegrationTestSupport {
         paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
         confirm(placed);
         Long orderId = orderId(placed);
-        recoveryService.recover(sagaRepository.findByOrderId(orderId).orElseThrow().getId());
+        recoveryService.recover(sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow().getId());
 
         PaymentConfirmResult result = queryService.getResult(orderId);
 
@@ -135,7 +136,7 @@ class PaymentConfirmResultTest extends IntegrationTestSupport {
         paymentGateway.willTimeout();
         confirm(placed);
         Long orderId = orderId(placed);
-        Long sagaId = sagaRepository.findByOrderId(orderId).orElseThrow().getId();
+        Long sagaId = sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow().getId();
         paymentGateway.inquiryWillFindApproved();
         clock.advance(Duration.ofMinutes(1));
         recoveryService.recover(sagaId);

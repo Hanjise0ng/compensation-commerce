@@ -15,6 +15,7 @@ import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.infrastructure.persistence.RefundJpaRepository;
@@ -78,7 +79,7 @@ class SagaClaimTest extends IntegrationTestSupport {
     }
 
     private OrderSaga findSaga(PlaceOrderResult placed) {
-        return sagaRepository.findByOrderId(findOrder(placed).getId()).orElseThrow();
+        return sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, findOrder(placed).getId()).orElseThrow();
     }
 
     private PlaceOrderResult placeOrderAndTimeout() {

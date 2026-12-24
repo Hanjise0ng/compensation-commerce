@@ -19,6 +19,9 @@ public class OrderSaga extends BaseEntity {
 
     private Long orderId;
 
+    @Enumerated(EnumType.STRING)
+    private SagaType type;
+
     private String paymentKey;
 
     @Enumerated(EnumType.STRING)
@@ -48,6 +51,7 @@ public class OrderSaga extends BaseEntity {
                                   LocalDateTime firstCheckAt, LocalDateTime claimedUntil) {
         OrderSaga saga = new OrderSaga();
         saga.orderId = orderId;
+        saga.type = SagaType.PAYMENT;
         saga.paymentKey = paymentKey;
         saga.status = SagaStatus.STARTED;
         saga.attemptCount = 0;
@@ -153,6 +157,10 @@ public class OrderSaga extends BaseEntity {
 
     public Long getOrderId() {
         return orderId;
+    }
+
+    public SagaType getType() {
+        return type;
     }
 
     public String getPaymentKey() {

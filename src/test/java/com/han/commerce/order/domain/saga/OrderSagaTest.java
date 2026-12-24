@@ -22,6 +22,7 @@ class OrderSagaTest {
     void start() {
         OrderSaga saga = startedSaga();
 
+        assertThat(saga.getType()).isEqualTo(SagaType.PAYMENT);
         assertThat(saga.getStatus()).isEqualTo(SagaStatus.STARTED);
         assertThat(saga.isInProgress()).isTrue();
         assertThat(saga.getAttemptCount()).isEqualTo(0);

@@ -183,6 +183,7 @@ CREATE TABLE IF NOT EXISTS payment (
 CREATE TABLE IF NOT EXISTS order_saga (
     id             BIGINT       NOT NULL AUTO_INCREMENT,
     order_id       BIGINT       NOT NULL,
+    type           VARCHAR(20)  NOT NULL COMMENT 'PAYMENT(결제), REFUND(결제 후 환불). 주문 한 건에 종류별로 하나',
     payment_key    VARCHAR(200) NOT NULL COMMENT 'PG에 보낸 결제 키. 복구할 때 이 키로 조회한다',
     status         VARCHAR(30)  NOT NULL COMMENT 'STARTED, COMPLETED, COMPENSATING, COMPENSATED, COMPENSATION_FAILED',
     attempt_count  INT          NOT NULL DEFAULT 0 COMMENT '복구를 시도했으나 결론을 못 낸 횟수',
@@ -196,7 +197,7 @@ CREATE TABLE IF NOT EXISTS order_saga (
     created_at     DATETIME(6)  NOT NULL,
     updated_at     DATETIME(6)  NOT NULL,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_order_saga_order (order_id),
+    UNIQUE KEY uk_order_saga_order_type (order_id, type),
     KEY idx_order_saga_next_check (next_check_at),
     CONSTRAINT fk_order_saga_order FOREIGN KEY (order_id) REFERENCES orders (id)
 ) ENGINE = InnoDB;

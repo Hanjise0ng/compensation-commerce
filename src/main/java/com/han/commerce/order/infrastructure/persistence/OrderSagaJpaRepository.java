@@ -2,6 +2,7 @@ package com.han.commerce.order.infrastructure.persistence;
 
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
+import com.han.commerce.order.domain.saga.SagaType;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -24,8 +25,8 @@ public interface OrderSagaJpaRepository extends OrderSagaRepository, JpaReposito
 
     @Override
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select s from OrderSaga s where s.orderId = :orderId")
-    Optional<OrderSaga> findByOrderIdForUpdate(@Param("orderId") Long orderId);
+    @Query("select s from OrderSaga s where s.type = :type and s.orderId = :orderId")
+    Optional<OrderSaga> findByTypeAndOrderIdForUpdate(@Param("type") SagaType type, @Param("orderId") Long orderId);
 
     @Override
     @Query(value = """

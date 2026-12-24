@@ -7,6 +7,7 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.OrderSaga;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.product.domain.Product;
@@ -51,7 +52,7 @@ class PaymentInProgressTest extends IntegrationTestSupport {
 
     private OrderSaga findSaga(PlaceOrderResult placed) {
         Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
-        return sagaRepository.findByOrderId(orderId).orElseThrow();
+        return sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow();
     }
 
     @Test

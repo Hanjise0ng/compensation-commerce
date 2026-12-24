@@ -10,6 +10,7 @@ import com.han.commerce.order.application.recovery.dto.SagaClaim;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.payment.application.PaymentService;
 import com.han.commerce.payment.application.dto.RefundInfo;
 import org.springframework.stereotype.Service;
@@ -39,7 +40,7 @@ public class PaymentCancelService {
     @Transactional
     public TransitionOutcome request(SagaClaim claim, Long orderId, Money approvedAmount, String reason) {
         lockOrder(orderId);
-        OrderSaga saga = sagaRepository.findByOrderIdForUpdate(orderId)
+        OrderSaga saga = sagaRepository.findByTypeAndOrderIdForUpdate(SagaType.PAYMENT, orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
         if (!saga.isInProgress() || !saga.holdsClaim(claim.seq())) {
             return TransitionOutcome.ALREADY_HANDLED;

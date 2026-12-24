@@ -8,6 +8,7 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.SagaStatus;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.application.port.result.Approved;
@@ -103,7 +104,7 @@ class ConfirmConcurrencyTest extends IntegrationTestSupport {
         assertThat(stock.getOnHand()).isEqualTo(8);
         assertThat(stock.getReserved()).isEqualTo(0);
         assertThat(stockHistoryRepository.countByOrderIdAndType(orderId, StockHistoryType.COMMIT)).isEqualTo(1L);
-        assertThat(sagaRepository.findByOrderId(orderId).orElseThrow().getStatus()).isEqualTo(SagaStatus.COMPLETED);
+        assertThat(sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow().getStatus()).isEqualTo(SagaStatus.COMPLETED);
     }
 
 }
