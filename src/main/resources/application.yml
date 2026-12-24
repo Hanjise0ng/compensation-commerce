@@ -20,9 +20,17 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+  task:
+    scheduling:
+      thread-name-prefix: "scheduling-"
+      pool:
+        size: 2
 
 commerce:
   order:
     payment-window: PT15M
+    expiration-batch-size: 50
+  payment:
+    recovery-batch-size: 20
   pg:
     stub-delay-ms: 0

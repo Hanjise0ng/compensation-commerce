@@ -10,6 +10,9 @@ import com.han.commerce.payment.application.port.result.*;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Component
@@ -26,6 +29,8 @@ public class FakePaymentGateway implements PaymentGateway {
     private volatile Money lastCanceledAmount;
     private volatile long delayMs;
     private volatile Runnable duringNextCancel;
+    private volatile CountDownLatch inquiryEntered = new CountDownLatch(0);
+    private volatile CountDownLatch inquiryGate = new CountDownLatch(0);
 
     public FakePaymentGateway(ClockHolder clockHolder) {
         this.clockHolder = clockHolder;
@@ -79,6 +84,19 @@ public class FakePaymentGateway implements PaymentGateway {
         this.delayMs = delayMs;
     }
 
+    public void blockNextInquiry() {
+        this.inquiryEntered = new CountDownLatch(1);
+        this.inquiryGate = new CountDownLatch(1);
+    }
+
+    public boolean awaitInquiryEntered(Duration timeout) throws InterruptedException {
+        return inquiryEntered.await(timeout.toMillis(), TimeUnit.MILLISECONDS);
+    }
+
+    public void releaseInquiry() {
+        inquiryGate.countDown();
+    }
+
     public void reset() {
         this.scripted = null;
         this.inquiryScripted = null;
@@ -86,6 +104,7 @@ public class FakePaymentGateway implements PaymentGateway {
         this.lastCanceledAmount = null;
         this.delayMs = 0;
         this.duringNextCancel = null;
+        releaseInquiry();
         this.callCount.set(0);
         this.inquiryCount.set(0);
         this.cancelCount.set(0);
@@ -120,6 +139,7 @@ public class FakePaymentGateway implements PaymentGateway {
     @Override
     public PaymentResult inquire(PaymentInquiryRequest request) {
         inquiryCount.incrementAndGet();
+        waitAtInquiryGate();
         if (inquiryScripted != null) {
             return inquiryScripted;
         }
@@ -135,6 +155,15 @@ public class FakePaymentGateway implements PaymentGateway {
             return new CancelFailed(cancelFailure);
         }
         return new Canceled(clockHolder.now());
+    }
+
+    private void waitAtInquiryGate() {
+        inquiryEntered.countDown();
+        try {
+            inquiryGate.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void runDuringCancel() {
