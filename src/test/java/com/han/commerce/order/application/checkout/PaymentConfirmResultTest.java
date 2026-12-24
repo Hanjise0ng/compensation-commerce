@@ -102,28 +102,30 @@ class PaymentConfirmResultTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("승인된 결제를 확정하지 못해 취소했으면 실패로 응답하고 취소했다고 알린다")
-    void canceledAfterApproval() {
-        PlaceOrderResult placed = placeOrder();
-        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
-
-        PaymentConfirmResult result = confirm(placed);
-
-        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.FAILED);
-        assertThat(result.message()).isEqualTo(PaymentConfirmNotice.CANCELED.getMessage());
-    }
-
-    @Test
-    @DisplayName("승인된 결제의 취소가 끝나지 않았으면 취소를 진행 중이라고 응답한다")
+    @DisplayName("승인된 결제를 확정하지 못하면 결제 취소를 진행 중이라고 응답한다")
     void cancelInProgress() {
         PlaceOrderResult placed = placeOrder();
         paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
-        paymentGateway.cancelWillFail("PG 점검 중");
 
         PaymentConfirmResult result = confirm(placed);
 
         assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PENDING);
         assertThat(result.message()).isEqualTo(PaymentConfirmNotice.CANCELING.getMessage());
+    }
+
+    @Test
+    @DisplayName("복구 워커가 결제 취소를 끝낸 주문은 실패이고 결제를 취소했다고 알린다")
+    void canceledAfterApproval() {
+        PlaceOrderResult placed = placeOrder();
+        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
+        confirm(placed);
+        Long orderId = orderId(placed);
+        recoveryService.recover(sagaRepository.findByOrderId(orderId).orElseThrow().getId());
+
+        PaymentConfirmResult result = queryService.getResult(orderId);
+
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.FAILED);
+        assertThat(result.message()).isEqualTo(PaymentConfirmNotice.CANCELED.getMessage());
     }
 
     @Test

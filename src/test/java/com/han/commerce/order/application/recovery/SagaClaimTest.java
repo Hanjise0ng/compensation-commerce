@@ -88,6 +88,13 @@ class SagaClaimTest extends IntegrationTestSupport {
         return placed;
     }
 
+    private PlaceOrderResult placeOrderAndFailToConfirm() {
+        PlaceOrderResult placed = placeOrder();
+        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
+        paymentConfirm.confirm(confirmCommand(placed));
+        return placed;
+    }
+
     private void runRecoveryWorker() {
         for (Long sagaId : sagaService.findDueSagaIds(10)) {
             recoveryService.recover(sagaId);
@@ -95,13 +102,12 @@ class SagaClaimTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("요청이 PG 취소를 호출하는 동안 복구 워커가 돌아도 PG 취소는 한 번만 나간다")
-    void workerDoesNotCancelWhileRequestIsCanceling() {
-        PlaceOrderResult placed = placeOrder();
-        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
+    @DisplayName("한 워커 실행이 PG 취소를 호출하는 동안 다른 워커 실행이 돌아도 PG 취소는 한 번만 나간다")
+    void secondWorkerDoesNotCancelWhileFirstIsCanceling() {
+        PlaceOrderResult placed = placeOrderAndFailToConfirm();
         paymentGateway.duringNextCancel(this::runRecoveryWorker);
 
-        paymentConfirm.confirm(confirmCommand(placed));
+        runRecoveryWorker();
 
         assertThat(paymentGateway.cancelCount()).isEqualTo(1);
         assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPENSATED);
@@ -109,30 +115,23 @@ class SagaClaimTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("맡은 쪽이 PG 취소 도중 죽으면 임대가 끝난 뒤 복구 워커가 이어받는다")
+    @DisplayName("사가를 맡은 워커가 멈추면 임대가 끝난 뒤 다른 워커 실행이 이어받는다")
     void workerTakesOverAfterLeaseExpires() {
-        PlaceOrderResult placed = placeOrder();
-        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
-        paymentGateway.duringNextCancel(() -> {
-            throw new IllegalStateException("서버 중단");
-        });
+        PlaceOrderResult placed = placeOrderAndFailToConfirm();
+        Long sagaId = findSaga(placed).getId();
+        SagaClaim stopped = sagaService.claim(sagaId).orElseThrow();
 
-        assertThatThrownBy(() -> paymentConfirm.confirm(confirmCommand(placed)))
-                .isInstanceOf(IllegalStateException.class);
-
-        assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPENSATING);
         assertThat(sagaService.findDueSagaIds(10)).isEmpty();
-
         clock.advance(Duration.ofSeconds(29));
         assertThat(sagaService.findDueSagaIds(10)).isEmpty();
-
         clock.advance(Duration.ofSeconds(1));
         assertThat(sagaService.findDueSagaIds(10)).hasSize(1);
+
         runRecoveryWorker();
 
-        assertThat(paymentGateway.cancelCount()).isEqualTo(2);
+        assertThat(paymentGateway.cancelCount()).isEqualTo(1);
         assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPENSATED);
-        assertThat(findSaga(placed).getClaimSeq()).isEqualTo(2);
+        assertThat(findSaga(placed).getClaimSeq()).isEqualTo(stopped.seq() + 1);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.FAILED);
     }
 
@@ -200,6 +199,7 @@ class SagaClaimTest extends IntegrationTestSupport {
         PlaceOrderResult placed = placeOrderAndTimeout();
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillFindApprovedAmount(placed.payAmount() - 1_000);
+        recoveryService.recover(findSaga(placed).getId());
         paymentGateway.duringNextCancel(() -> {
             throw new IllegalStateException("PG 연결 오류");
         });
@@ -220,22 +220,16 @@ class SagaClaimTest extends IntegrationTestSupport {
     @Test
     @DisplayName("선점을 잃은 실행자는 PG 취소를 호출하지 않는다")
     void staleClaimDoesNotCallCancel() {
-        PlaceOrderResult placed = placeOrder();
-        paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
-        paymentGateway.duringNextCancel(() -> {
-            throw new IllegalStateException("서버 중단");
-        });
-        assertThatThrownBy(() -> paymentConfirm.confirm(confirmCommand(placed)))
-                .isInstanceOf(IllegalStateException.class);
-        OrderSaga saga = findSaga(placed);
-        SagaClaim stale = new SagaClaim(saga.getId(), saga.getClaimSeq());
+        PlaceOrderResult placed = placeOrderAndFailToConfirm();
+        Long sagaId = findSaga(placed).getId();
+        SagaClaim stale = sagaService.claim(sagaId).orElseThrow();
         clock.advance(Duration.ofSeconds(30));
-        sagaService.claim(saga.getId()).orElseThrow();
+        sagaService.claim(sagaId).orElseThrow();
 
         RecoveryOutcome outcome = cancelCompensator.run(stale);
 
         assertThat(outcome).isEqualTo(RecoveryOutcome.SKIPPED);
-        assertThat(paymentGateway.cancelCount()).isEqualTo(1);
+        assertThat(paymentGateway.cancelCount()).isEqualTo(0);
     }
 
 }

@@ -86,14 +86,15 @@ class OrderSagaTest {
     }
 
     @Test
-    @DisplayName("보상을 시작하면 같은 번호로 임대를 연장한다")
-    void startCompensationExtendsLease() {
+    @DisplayName("보상을 시작하면 임대를 비우고 바로 확인 대상이 된다")
+    void startCompensationReleasesLease() {
         OrderSaga saga = startedSaga();
 
-        saga.startCompensation("주문 확정 실패", NOW.plusSeconds(20), NOW.plusSeconds(50));
+        saga.startCompensation("주문 확정 실패", NOW.plusSeconds(20));
 
         assertThat(saga.isCompensating()).isTrue();
-        assertThat(saga.getClaimedUntil()).isEqualTo(NOW.plusSeconds(50));
+        assertThat(saga.getClaimedUntil()).isNull();
+        assertThat(saga.getNextCheckAt()).isEqualTo(NOW.plusSeconds(20));
         assertThat(saga.getClaimSeq()).isEqualTo(1);
     }
 
