@@ -5,6 +5,7 @@ import com.han.commerce.order.application.recovery.PaymentRecoveryService;
 import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -14,19 +15,21 @@ import org.springframework.stereotype.Component;
 public class PaymentRecoveryScheduler {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentRecoveryScheduler.class);
-    private static final int BATCH_SIZE = 20;
-
     private final OrderSagaService sagaService;
     private final PaymentRecoveryService recoveryService;
+    private final BatchSize batchSize;
 
-    public PaymentRecoveryScheduler(OrderSagaService sagaService, PaymentRecoveryService recoveryService) {
+    public PaymentRecoveryScheduler(OrderSagaService sagaService,
+                                    PaymentRecoveryService recoveryService,
+                                    @Value("${commerce.payment.recovery-batch-size:20}") int batchSize) {
         this.sagaService = sagaService;
         this.recoveryService = recoveryService;
+        this.batchSize = new BatchSize(batchSize);
     }
 
     @Scheduled(fixedDelayString = "${commerce.payment.recovery-interval-ms:10000}")
     public void recoverPayments() {
-        for (Long sagaId : sagaService.findDueSagaIds(BATCH_SIZE)) {
+        for (Long sagaId : sagaService.findDueSagaIds(batchSize.value())) {
             try {
                 RecoveryOutcome outcome = recoveryService.recover(sagaId);
                 log.info("결제 복구 sagaId={} outcome={}", sagaId, outcome);
