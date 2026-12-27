@@ -185,7 +185,7 @@ CREATE TABLE IF NOT EXISTS order_saga (
     order_id       BIGINT       NOT NULL,
     type           VARCHAR(20)  NOT NULL COMMENT 'PAYMENT(결제), REFUND(결제 후 환불). 주문 한 건에 종류별로 하나',
     payment_key    VARCHAR(200) NOT NULL COMMENT 'PG에 보낸 결제 키. 복구할 때 이 키로 조회한다',
-    status         VARCHAR(30)  NOT NULL COMMENT 'STARTED, COMPLETED, COMPENSATING, COMPENSATED, COMPENSATION_FAILED',
+    status         VARCHAR(30)  NOT NULL COMMENT 'STARTED, COMPLETED, COMPENSATING, COMPENSATED, COMPENSATION_FAILED, FAILED',
     attempt_count  INT          NOT NULL DEFAULT 0 COMMENT '복구를 시도했으나 결론을 못 낸 횟수',
     next_check_at  DATETIME(6)  NULL COMMENT '복구 워커가 이 시각 이후에 확인한다. 끝난 사가는 NULL',
     claimed_until  DATETIME(6)  NULL COMMENT '이 시각까지 한 실행자가 맡고 있다. 맡은 쪽이 없으면 NULL',

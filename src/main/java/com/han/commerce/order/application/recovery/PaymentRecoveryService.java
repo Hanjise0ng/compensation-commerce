@@ -72,7 +72,7 @@ public class PaymentRecoveryService {
         return switch (target.sagaStatus()) {
             case STARTED -> resolveUnknownPayment(claim, target);
             case COMPENSATING -> cancelCompensator.run(claim);
-            case COMPLETED, COMPENSATED, COMPENSATION_FAILED -> RecoveryOutcome.SKIPPED;
+            case COMPLETED, COMPENSATED, COMPENSATION_FAILED, FAILED -> RecoveryOutcome.SKIPPED;
         };
     }
 

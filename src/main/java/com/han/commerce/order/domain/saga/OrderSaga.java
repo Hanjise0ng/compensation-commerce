@@ -62,17 +62,54 @@ public class OrderSaga extends BaseEntity {
         return saga;
     }
 
+    public static OrderSaga startRefund(Long orderId, String paymentKey, LocalDateTime now) {
+        OrderSaga saga = new OrderSaga();
+        saga.orderId = orderId;
+        saga.type = SagaType.REFUND;
+        saga.paymentKey = paymentKey;
+        saga.status = SagaStatus.STARTED;
+        saga.attemptCount = 0;
+        saga.startedAt = now;
+        saga.nextCheckAt = now;
+        saga.claimedUntil = null;
+        saga.claimSeq = 0;
+        return saga;
+    }
+
+    public SagaStep nextStep() {
+        if (awaitsPaymentCancel()) {
+            return SagaStep.CANCEL_PAYMENT;
+        }
+        if (isInProgress()) {
+            return SagaStep.INQUIRE_PAYMENT;
+        }
+        return SagaStep.NONE;
+    }
+
+    public boolean awaitsPaymentCancel() {
+        if (isRefund()) {
+            return isInProgress();
+        }
+        return isCompensating();
+    }
+
+    public boolean isRefund() {
+        return type == SagaType.REFUND;
+    }
+
     public void complete(LocalDateTime now) {
         requireStatus(SagaStatus.STARTED);
         finish(SagaStatus.COMPLETED, now);
     }
 
     public void compensated(LocalDateTime now) {
+        requirePaymentSaga();
         requireActive();
         finish(SagaStatus.COMPENSATED, now);
     }
 
     public void startCompensation(String reason, LocalDateTime now) {
+        requirePaymentSaga();
         requireStatus(SagaStatus.STARTED);
         this.status = SagaStatus.COMPENSATING;
         this.attemptCount = 0;
@@ -90,10 +127,29 @@ public class OrderSaga extends BaseEntity {
     }
 
     public void giveUp(String reason, LocalDateTime now) {
-        requireStatus(SagaStatus.COMPENSATING);
+        requireAwaitingPaymentCancel();
         this.attemptCount++;
         this.lastError = truncate(reason);
-        finish(SagaStatus.COMPENSATION_FAILED, now);
+        finish(gaveUpStatus(), now);
+    }
+
+    private SagaStatus gaveUpStatus() {
+        if (isRefund()) {
+            return SagaStatus.FAILED;
+        }
+        return SagaStatus.COMPENSATION_FAILED;
+    }
+
+    private void requirePaymentSaga() {
+        if (isRefund()) {
+            throw new DomainException(ErrorCode.INVALID_SAGA_STATE, "주문 " + orderId + ", 종류 " + type);
+        }
+    }
+
+    private void requireAwaitingPaymentCancel() {
+        if (!awaitsPaymentCancel()) {
+            throw new DomainException(ErrorCode.INVALID_SAGA_STATE, "주문 " + orderId + ", 현재 " + status);
+        }
     }
 
     public boolean claim(LocalDateTime now, LocalDateTime until) {

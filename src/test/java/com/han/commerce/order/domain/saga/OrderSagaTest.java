@@ -3,6 +3,8 @@ package com.han.commerce.order.domain.saga;
 import com.han.commerce.common.domain.error.ErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.LocalDateTime;
 
@@ -109,6 +111,92 @@ class OrderSagaTest {
         assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPLETED);
         assertThat(saga.getNextCheckAt()).isNull();
         assertThat(saga.getFinishedAt()).isEqualTo(NOW.plusSeconds(3));
+    }
+
+    @Test
+    @DisplayName("환불 사가는 아무도 맡지 않은 채, 바로 확인 대상으로 시작한다")
+    void startRefund() {
+        OrderSaga saga = OrderSaga.startRefund(1L, "pay-key-1", NOW);
+
+        assertThat(saga.getType()).isEqualTo(SagaType.REFUND);
+        assertThat(saga.isRefund()).isTrue();
+        assertThat(saga.getStatus()).isEqualTo(SagaStatus.STARTED);
+        assertThat(saga.getNextCheckAt()).isEqualTo(NOW);
+        assertThat(saga.getClaimedUntil()).isNull();
+        assertThat(saga.getClaimSeq()).isEqualTo(0);
+        assertThat(saga.getAttemptCount()).isEqualTo(0);
+    }
+
+    private OrderSaga sagaIn(SagaType type, SagaStatus status) {
+        OrderSaga saga = type == SagaType.REFUND ? OrderSaga.startRefund(1L, "pay-key-1", NOW) : startedSaga();
+        switch (status) {
+            case STARTED -> {
+            }
+            case COMPLETED -> saga.complete(NOW);
+            case COMPENSATING -> saga.startCompensation("주문 확정 실패", NOW);
+            case COMPENSATED -> saga.compensated(NOW);
+            case COMPENSATION_FAILED -> {
+                saga.startCompensation("주문 확정 실패", NOW);
+                saga.giveUp("PG 점검 중", NOW);
+            }
+            case FAILED -> saga.giveUp("PG 점검 중", NOW);
+        }
+        return saga;
+    }
+
+    @ParameterizedTest(name = "{0} 사가가 {1}이면 {2}")
+    @CsvSource({
+            "PAYMENT, STARTED, INQUIRE_PAYMENT",
+            "PAYMENT, COMPENSATING, CANCEL_PAYMENT",
+            "PAYMENT, COMPLETED, NONE",
+            "PAYMENT, COMPENSATED, NONE",
+            "PAYMENT, COMPENSATION_FAILED, NONE",
+            "REFUND, STARTED, CANCEL_PAYMENT",
+            "REFUND, COMPLETED, NONE",
+            "REFUND, FAILED, NONE"
+    })
+    @DisplayName("사가의 다음 단계는 종류와 상태의 조합으로 정해진다")
+    void nextStepByTypeAndStatus(SagaType type, SagaStatus status, SagaStep expected) {
+        OrderSaga saga = sagaIn(type, status);
+
+        assertThat(saga.getType()).isEqualTo(type);
+        assertThat(saga.getStatus()).isEqualTo(status);
+        assertThat(saga.nextStep()).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("환불 사가는 보상을 시작할 수도 보상으로 끝낼 수도 없다")
+    void refundSagaCannotCompensate() {
+        OrderSaga refund = OrderSaga.startRefund(1L, "pay-key-1", NOW);
+
+        assertErrorCode(() -> refund.startCompensation("주문 확정 실패", NOW), ErrorCode.INVALID_SAGA_STATE);
+        assertErrorCode(() -> refund.compensated(NOW), ErrorCode.INVALID_SAGA_STATE);
+        assertThat(refund.getStatus()).isEqualTo(SagaStatus.STARTED);
+        assertThat(refund.nextStep()).isEqualTo(SagaStep.CANCEL_PAYMENT);
+    }
+
+    @Test
+    @DisplayName("결제 취소를 포기하면 환불 사가는 실패로, 결제 사가는 보상 실패로 끝난다")
+    void giveUp() {
+        OrderSaga refund = OrderSaga.startRefund(1L, "pay-key-1", NOW);
+        OrderSaga compensating = startedSaga();
+        compensating.startCompensation("주문 확정 실패", NOW);
+
+        refund.giveUp("PG 점검 중", NOW.plusMinutes(3));
+        compensating.giveUp("PG 점검 중", NOW.plusMinutes(3));
+
+        assertThat(refund.getStatus()).isEqualTo(SagaStatus.FAILED);
+        assertThat(refund.getNextCheckAt()).isNull();
+        assertThat(refund.getLastError()).isEqualTo("PG 점검 중");
+        assertThat(compensating.getStatus()).isEqualTo(SagaStatus.COMPENSATION_FAILED);
+    }
+
+    @Test
+    @DisplayName("결제 결과를 기다리는 결제 사가는 결제 취소를 포기할 수 없다")
+    void cannotGiveUpWhileAwaitingPaymentResult() {
+        OrderSaga started = startedSaga();
+
+        assertErrorCode(() -> started.giveUp("PG 점검 중", NOW), ErrorCode.INVALID_SAGA_STATE);
     }
 
     @Test
