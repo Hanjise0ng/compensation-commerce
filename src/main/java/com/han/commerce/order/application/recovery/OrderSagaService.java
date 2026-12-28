@@ -11,6 +11,7 @@ import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
+import com.han.commerce.order.domain.saga.SagaStep;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -46,7 +47,7 @@ public class OrderSagaService {
         OrderSaga saga = findSaga(sagaId);
         Order order = orderRepository.findById(saga.getOrderId())
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
-        return new RecoveryTarget(saga.getStatus(), saga.getStartedAt(), order.getId(), order.getOrderNo(),
+        return new RecoveryTarget(saga.nextStep(), saga.getStartedAt(), order.getId(), order.getOrderNo(),
                 saga.getPaymentKey(), order.getPayAmount());
     }
 
@@ -63,7 +64,7 @@ public class OrderSagaService {
     @Transactional
     public RecoveryOutcome recordCancelFailure(SagaClaim claim, String reason) {
         OrderSaga saga = findSagaForUpdate(claim.sagaId());
-        if (!saga.isCompensating() || !saga.holdsClaim(claim.seq())) {
+        if (!saga.awaitsPaymentCancel() || !saga.holdsClaim(claim.seq())) {
             return RecoveryOutcome.SKIPPED;
         }
         return delayCancel(saga, reason);
@@ -72,7 +73,7 @@ public class OrderSagaService {
     @Transactional
     public RecoveryOutcome postpone(SagaClaim claim, String reason) {
         OrderSaga saga = findSagaForUpdate(claim.sagaId());
-        if (!saga.isInProgress() || !saga.holdsClaim(claim.seq())) {
+        if (saga.nextStep() != SagaStep.INQUIRE_PAYMENT || !saga.holdsClaim(claim.seq())) {
             return RecoveryOutcome.SKIPPED;
         }
         return delayCheck(saga, reason);
@@ -84,13 +85,11 @@ public class OrderSagaService {
         if (!saga.holdsClaim(claim.seq())) {
             return RecoveryOutcome.SKIPPED;
         }
-        if (saga.isInProgress()) {
-            return delayCheck(saga, reason);
-        }
-        if (saga.isCompensating()) {
-            return delayCancel(saga, reason);
-        }
-        return RecoveryOutcome.SKIPPED;
+        return switch (saga.nextStep()) {
+            case INQUIRE_PAYMENT -> delayCheck(saga, reason);
+            case CANCEL_PAYMENT -> delayCancel(saga, reason);
+            case NONE -> RecoveryOutcome.SKIPPED;
+        };
     }
 
     private RecoveryOutcome delayCheck(OrderSaga saga, String reason) {

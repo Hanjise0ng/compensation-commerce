@@ -54,11 +54,12 @@ public class OrderCompensationService {
     }
 
     @Transactional
-    public TransitionOutcome compensateCanceled(Long orderId, LocalDateTime canceledAt) {
+    public TransitionOutcome closeAfterPaymentCancel(Long orderId, Long sagaId, LocalDateTime canceledAt) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
-        OrderSaga saga = findSaga(orderId);
-        if (!saga.isCompensating()) {
+        OrderSaga saga = sagaRepository.findByIdForUpdate(sagaId)
+                .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
+        if (!saga.awaitsPaymentCancel()) {
             return TransitionOutcome.ALREADY_HANDLED;
         }
         RefundInfo refund = paymentService.getRefund(orderId);

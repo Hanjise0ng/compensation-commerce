@@ -40,13 +40,13 @@ public class PaymentCancelCompensator {
         CancelResult result = paymentGateway.cancel(target.toCancelRequest());
 
         return switch (result) {
-            case Canceled canceled -> completeCancel(target.orderId(), canceled);
+            case Canceled canceled -> completeCancel(claim, target.orderId(), canceled);
             case CancelFailed failed -> sagaService.recordCancelFailure(claim, failed.reason());
         };
     }
 
-    private RecoveryOutcome completeCancel(Long orderId, Canceled canceled) {
-        return switch (compensationService.compensateCanceled(orderId, canceled.canceledAt())) {
+    private RecoveryOutcome completeCancel(SagaClaim claim, Long orderId, Canceled canceled) {
+        return switch (compensationService.closeAfterPaymentCancel(orderId, claim.sagaId(), canceled.canceledAt())) {
             case APPLIED -> RecoveryOutcome.CANCELED;
             case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
         };

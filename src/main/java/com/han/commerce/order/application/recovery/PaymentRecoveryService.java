@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class PaymentRecoveryService {
 
+
     private final OrderSagaService sagaService;
     private final ApprovedPaymentFinisher paymentFinisher;
     private final OrderCompensationService compensationService;
@@ -52,7 +53,7 @@ public class PaymentRecoveryService {
 
     private RecoveryOutcome recoverClaimed(SagaClaim claim) {
         try {
-            return recoverByStatus(claim);
+            return recoverByNextStep(claim);
         } catch (RuntimeException failure) {
             recordFailure(claim, failure);
             throw failure;
@@ -67,12 +68,12 @@ public class PaymentRecoveryService {
         }
     }
 
-    private RecoveryOutcome recoverByStatus(SagaClaim claim) {
+    private RecoveryOutcome recoverByNextStep(SagaClaim claim) {
         RecoveryTarget target = sagaService.loadTarget(claim.sagaId());
-        return switch (target.sagaStatus()) {
-            case STARTED -> resolveUnknownPayment(claim, target);
-            case COMPENSATING -> cancelCompensator.run(claim);
-            case COMPLETED, COMPENSATED, COMPENSATION_FAILED, FAILED -> RecoveryOutcome.SKIPPED;
+        return switch (target.nextStep()) {
+            case INQUIRE_PAYMENT -> resolveUnknownPayment(claim, target);
+            case CANCEL_PAYMENT -> cancelCompensator.run(claim);
+            case NONE -> RecoveryOutcome.SKIPPED;
         };
     }
 

@@ -56,7 +56,7 @@ public class PaymentCancelService {
     public Optional<CancelTarget> loadTarget(SagaClaim claim) {
         OrderSaga saga = sagaRepository.findById(claim.sagaId())
                 .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
-        if (!saga.isCompensating() || !saga.holdsClaim(claim.seq())) {
+        if (!saga.awaitsPaymentCancel() || !saga.holdsClaim(claim.seq())) {
             return Optional.empty();
         }
         RefundInfo refund = paymentService.getRefund(saga.getOrderId());
