@@ -1,59 +1,54 @@
-package com.han.commerce.order.application.recovery;
+package com.han.commerce.order.application.saga;
 
 import com.han.commerce.common.application.port.ClockHolder;
 import com.han.commerce.order.application.checkout.ApprovedPaymentFinisher;
 import com.han.commerce.order.application.compensation.OrderCompensationService;
 import com.han.commerce.order.application.compensation.PaymentCancelCompensator;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
-import com.han.commerce.order.application.recovery.dto.RecoveryTarget;
-import com.han.commerce.order.application.recovery.dto.SagaClaim;
-import com.han.commerce.order.application.recovery.policy.RecoveryPolicy;
+import com.han.commerce.order.application.saga.dto.SagaClaim;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
+import com.han.commerce.order.application.saga.dto.SagaStepTarget;
+import com.han.commerce.order.application.saga.policy.SagaTimingPolicy;
 import com.han.commerce.payment.application.dto.PaymentFailure;
 import com.han.commerce.payment.application.port.PaymentGateway;
-import com.han.commerce.payment.application.port.result.Approved;
-import com.han.commerce.payment.application.port.result.Declined;
-import com.han.commerce.payment.application.port.result.NotCompleted;
-import com.han.commerce.payment.application.port.result.PaymentResult;
-import com.han.commerce.payment.application.port.result.Unknown;
-import org.springframework.stereotype.Service;
+import com.han.commerce.payment.application.port.result.*;
+import org.springframework.stereotype.Component;
 
-@Service
-public class PaymentRecoveryService {
-
+@Component
+public class OrderSagaWorker {
 
     private final OrderSagaService sagaService;
     private final ApprovedPaymentFinisher paymentFinisher;
     private final OrderCompensationService compensationService;
     private final PaymentCancelCompensator cancelCompensator;
     private final PaymentGateway paymentGateway;
-    private final RecoveryPolicy recoveryPolicy;
+    private final SagaTimingPolicy timingPolicy;
     private final ClockHolder clockHolder;
 
-    public PaymentRecoveryService(OrderSagaService sagaService,
-                                  ApprovedPaymentFinisher paymentFinisher,
-                                  OrderCompensationService compensationService,
-                                  PaymentCancelCompensator cancelCompensator,
-                                  PaymentGateway paymentGateway,
-                                  RecoveryPolicy recoveryPolicy,
-                                  ClockHolder clockHolder) {
+    public OrderSagaWorker(OrderSagaService sagaService,
+                           ApprovedPaymentFinisher paymentFinisher,
+                           OrderCompensationService compensationService,
+                           PaymentCancelCompensator cancelCompensator,
+                           PaymentGateway paymentGateway,
+                           SagaTimingPolicy timingPolicy,
+                           ClockHolder clockHolder) {
         this.sagaService = sagaService;
         this.paymentFinisher = paymentFinisher;
         this.compensationService = compensationService;
         this.cancelCompensator = cancelCompensator;
         this.paymentGateway = paymentGateway;
-        this.recoveryPolicy = recoveryPolicy;
+        this.timingPolicy = timingPolicy;
         this.clockHolder = clockHolder;
     }
 
-    public RecoveryOutcome recover(Long sagaId) {
+    public SagaStepOutcome runNextStep(Long sagaId) {
         return sagaService.claim(sagaId)
-                .map(this::recoverClaimed)
-                .orElse(RecoveryOutcome.SKIPPED);
+                .map(this::runClaimed)
+                .orElse(SagaStepOutcome.SKIPPED);
     }
 
-    private RecoveryOutcome recoverClaimed(SagaClaim claim) {
+    private SagaStepOutcome runClaimed(SagaClaim claim) {
         try {
-            return recoverByNextStep(claim);
+            return runStep(claim);
         } catch (RuntimeException failure) {
             recordFailure(claim, failure);
             throw failure;
@@ -62,22 +57,22 @@ public class PaymentRecoveryService {
 
     private void recordFailure(SagaClaim claim, RuntimeException failure) {
         try {
-            sagaService.recordFailure(claim, "복구 중 오류: " + failure);
+            sagaService.recordFailure(claim, "사가 단계 실행 중 오류: " + failure);
         } catch (RuntimeException recordingFailure) {
             failure.addSuppressed(recordingFailure);
         }
     }
 
-    private RecoveryOutcome recoverByNextStep(SagaClaim claim) {
-        RecoveryTarget target = sagaService.loadTarget(claim.sagaId());
+    private SagaStepOutcome runStep(SagaClaim claim) {
+        SagaStepTarget target = sagaService.loadTarget(claim.sagaId());
         return switch (target.nextStep()) {
             case INQUIRE_PAYMENT -> resolveUnknownPayment(claim, target);
             case CANCEL_PAYMENT -> cancelCompensator.run(claim);
-            case NONE -> RecoveryOutcome.SKIPPED;
+            case NONE -> SagaStepOutcome.SKIPPED;
         };
     }
 
-    private RecoveryOutcome resolveUnknownPayment(SagaClaim claim, RecoveryTarget target) {
+    private SagaStepOutcome resolveUnknownPayment(SagaClaim claim, SagaStepTarget target) {
         PaymentResult result = paymentGateway.inquire(target.toInquiryRequest());
         return switch (result) {
             case Approved approved -> paymentFinisher.finish(claim, target.orderId(), approved);
@@ -88,17 +83,17 @@ public class PaymentRecoveryService {
         };
     }
 
-    private RecoveryOutcome resolveNotCompleted(SagaClaim claim, RecoveryTarget target, NotCompleted notCompleted) {
-        if (recoveryPolicy.isNotCompletedExpired(target.sagaStartedAt(), clockHolder.now())) {
+    private SagaStepOutcome resolveNotCompleted(SagaClaim claim, SagaStepTarget target, NotCompleted notCompleted) {
+        if (timingPolicy.isNotCompletedExpired(target.sagaStartedAt(), clockHolder.now())) {
             return compensate(target.orderId(), PaymentFailure.notCompleted(notCompleted.reason()));
         }
         return sagaService.postpone(claim, notCompleted.reason());
     }
 
-    private RecoveryOutcome compensate(Long orderId, PaymentFailure failure) {
+    private SagaStepOutcome compensate(Long orderId, PaymentFailure failure) {
         return switch (compensationService.compensate(orderId, failure)) {
-            case APPLIED -> RecoveryOutcome.COMPENSATED;
-            case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
+            case APPLIED -> SagaStepOutcome.COMPENSATED;
+            case ALREADY_HANDLED -> SagaStepOutcome.SKIPPED;
         };
     }
 

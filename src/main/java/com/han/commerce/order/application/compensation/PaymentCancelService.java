@@ -6,7 +6,7 @@ import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.order.application.compensation.dto.CancelTarget;
 import com.han.commerce.order.application.dto.TransitionOutcome;
-import com.han.commerce.order.application.recovery.dto.SagaClaim;
+import com.han.commerce.order.application.saga.dto.SagaClaim;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;

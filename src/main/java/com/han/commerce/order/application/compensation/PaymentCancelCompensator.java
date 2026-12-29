@@ -1,9 +1,9 @@
 package com.han.commerce.order.application.compensation;
 
 import com.han.commerce.order.application.compensation.dto.CancelTarget;
-import com.han.commerce.order.application.recovery.OrderSagaService;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
-import com.han.commerce.order.application.recovery.dto.SagaClaim;
+import com.han.commerce.order.application.saga.OrderSagaService;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
+import com.han.commerce.order.application.saga.dto.SagaClaim;
 import com.han.commerce.payment.application.port.PaymentGateway;
 import com.han.commerce.payment.application.port.result.CancelFailed;
 import com.han.commerce.payment.application.port.result.CancelResult;
@@ -30,10 +30,10 @@ public class PaymentCancelCompensator {
         this.paymentGateway = paymentGateway;
     }
 
-    public RecoveryOutcome run(SagaClaim claim) {
+    public SagaStepOutcome run(SagaClaim claim) {
         Optional<CancelTarget> found = cancelService.loadTarget(claim);
         if (found.isEmpty()) {
-            return RecoveryOutcome.SKIPPED;
+            return SagaStepOutcome.SKIPPED;
         }
         CancelTarget target = found.get();
 
@@ -45,10 +45,10 @@ public class PaymentCancelCompensator {
         };
     }
 
-    private RecoveryOutcome completeCancel(SagaClaim claim, Long orderId, Canceled canceled) {
+    private SagaStepOutcome completeCancel(SagaClaim claim, Long orderId, Canceled canceled) {
         return switch (compensationService.closeAfterPaymentCancel(orderId, claim.sagaId(), canceled.canceledAt())) {
-            case APPLIED -> RecoveryOutcome.CANCELED;
-            case ALREADY_HANDLED -> RecoveryOutcome.SKIPPED;
+            case APPLIED -> SagaStepOutcome.CANCELED;
+            case ALREADY_HANDLED -> SagaStepOutcome.SKIPPED;
         };
     }
 

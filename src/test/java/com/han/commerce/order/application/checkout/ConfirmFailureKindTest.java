@@ -4,8 +4,8 @@ import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
-import com.han.commerce.order.application.recovery.PaymentRecoveryService;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.order.application.saga.OrderSagaWorker;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
@@ -36,7 +36,7 @@ class ConfirmFailureKindTest extends IntegrationTestSupport {
     private OrderPaymentSaga paymentConfirm;
 
     @Autowired
-    private PaymentRecoveryService recoveryService;
+    private OrderSagaWorker sagaWorker;
 
     @Autowired
     private OrderJpaRepository orderRepository;
@@ -51,7 +51,7 @@ class ConfirmFailureKindTest extends IntegrationTestSupport {
     private StockJpaRepository stockRepository;
 
     @Test
-    @DisplayName("확정 중 일시적 오류가 나면 결제를 취소하지 않고, 복구 워커가 다시 확정한다")
+    @DisplayName("확정 중 일시적 오류가 나면 결제를 취소하지 않고, 사가 워커가 다시 확정한다")
     void transientFailureIsRetriedNotCanceled() {
         Long memberId = fixtures.member();
         Product product = fixtures.product("키보드", 10_000, 10);
@@ -72,9 +72,9 @@ class ConfirmFailureKindTest extends IntegrationTestSupport {
         assertThat(saga.getStatus()).isEqualTo(SagaStatus.STARTED);
 
         clock.advance(Duration.ofMinutes(1));
-        RecoveryOutcome outcome = recoveryService.recover(saga.getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(saga.getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.CONFIRMED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.CONFIRMED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(0);
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PAID);
         Stock stock = stockRepository.findByProductId(product.getId()).orElseThrow();

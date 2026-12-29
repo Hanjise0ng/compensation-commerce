@@ -1,4 +1,4 @@
-package com.han.commerce.order.application.recovery.policy;
+package com.han.commerce.order.application.saga.policy;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -7,7 +7,7 @@ import java.time.Duration;
 import java.time.LocalDateTime;
 
 @Component
-public class RecoveryPolicy {
+public class SagaTimingPolicy {
 
     private final Duration recoverAfter;
     private final Duration cancelRetryBase;
@@ -16,12 +16,12 @@ public class RecoveryPolicy {
     private final Duration claimLease;
     private final Duration notCompletedLimit;
 
-    public RecoveryPolicy(@Value("${commerce.payment.recover-after:PT1M}") Duration recoverAfter,
-                          @Value("${commerce.payment.cancel-retry-base:PT10S}") Duration cancelRetryBase,
-                          @Value("${commerce.payment.max-retry-delay:PT10M}") Duration maxDelay,
-                          @Value("${commerce.payment.max-cancel-attempts:5}") int maxCancelAttempts,
-                          @Value("${commerce.payment.claim-lease:PT30S}") Duration claimLease,
-                          @Value("${commerce.payment.not-completed-limit:PT10M}") Duration notCompletedLimit) {
+    public SagaTimingPolicy(@Value("${commerce.payment.recover-after:PT1M}") Duration recoverAfter,
+                            @Value("${commerce.payment.cancel-retry-base:PT10S}") Duration cancelRetryBase,
+                            @Value("${commerce.payment.max-retry-delay:PT10M}") Duration maxDelay,
+                            @Value("${commerce.payment.max-cancel-attempts:5}") int maxCancelAttempts,
+                            @Value("${commerce.payment.claim-lease:PT30S}") Duration claimLease,
+                            @Value("${commerce.payment.not-completed-limit:PT10M}") Duration notCompletedLimit) {
         this.recoverAfter = recoverAfter;
         this.cancelRetryBase = cancelRetryBase;
         this.maxDelay = maxDelay;

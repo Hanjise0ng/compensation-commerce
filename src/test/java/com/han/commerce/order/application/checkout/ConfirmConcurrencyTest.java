@@ -55,7 +55,7 @@ class ConfirmConcurrencyTest extends IntegrationTestSupport {
     private StockHistoryJpaRepository stockHistoryRepository;
 
     @Test
-    @DisplayName("요청 스레드와 복구 워커가 같은 주문을 동시에 확정하면 한쪽만 확정하고 다른 쪽은 물러난다")
+    @DisplayName("요청 스레드와 사가 워커가 같은 주문을 동시에 확정하면 한쪽만 확정하고 다른 쪽은 물러난다")
     void confirmOnlyOnce() throws InterruptedException {
         Long memberId = fixtures.member();
         Product product = fixtures.product("키보드", 10_000, 10);

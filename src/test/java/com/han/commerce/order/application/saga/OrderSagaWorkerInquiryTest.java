@@ -1,4 +1,4 @@
-package com.han.commerce.order.application.recovery;
+package com.han.commerce.order.application.saga;
 
 import com.han.commerce.common.domain.Money;
 import com.han.commerce.coupon.domain.MemberCouponStatus;
@@ -9,7 +9,7 @@ import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.OrderSaga;
@@ -35,7 +35,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class PaymentRecoveryTest extends IntegrationTestSupport {
+class OrderSagaWorkerInquiryTest extends IntegrationTestSupport {
 
     @Autowired
     private OrderPlacementFacade placementFacade;
@@ -50,7 +50,7 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
     private OrderSagaService sagaService;
 
     @Autowired
-    private PaymentRecoveryService recoveryService;
+    private OrderSagaWorker sagaWorker;
 
     @Autowired
     private OrderJpaRepository orderRepository;
@@ -125,9 +125,9 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillFindApproved();
 
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(placed).getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.CONFIRMED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.CONFIRMED);
         Order order = findOrder(placed);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(paymentRepository.findByOrderId(order.getId()).orElseThrow().getStatus())
@@ -146,9 +146,9 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillFindNothing();
 
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(placed).getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.POSTPONED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.POSTPONED);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAYING);
         assertThat(findStock().getReserved()).isEqualTo(reservedBefore);
         assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.STARTED);
@@ -161,13 +161,13 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
         PlaceOrderResult placed = placeOrderAndTimeout();
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillFindNothing();
-        recoveryService.recover(findSaga(placed).getId());
+        sagaWorker.runNextStep(findSaga(placed).getId());
 
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillFindApproved();
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(placed).getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.CONFIRMED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.CONFIRMED);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPLETED);
     }
@@ -179,9 +179,9 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
         clock.advance(Duration.ofMinutes(10));
         paymentGateway.inquiryWillFindNothing();
 
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(placed).getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.COMPENSATED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.COMPENSATED);
         Order order = findOrder(placed);
         assertThat(order.getStatus()).isEqualTo(OrderStatus.FAILED);
         Payment payment = paymentRepository.findByOrderId(order.getId()).orElseThrow();
@@ -204,9 +204,9 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillTimeout();
 
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(placed).getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.POSTPONED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.POSTPONED);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAYING);
         assertThat(findStock().getReserved()).isEqualTo(2);
         OrderSaga saga = findSaga(placed);
@@ -225,9 +225,9 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
 
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillFindApproved();
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(placed).getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.CONFIRMED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.CONFIRMED);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(findStock().getOnHand()).isEqualTo(8);
     }
@@ -238,9 +238,9 @@ class PaymentRecoveryTest extends IntegrationTestSupport {
         PlaceOrderResult placed = placeOrder();
         paymentConfirm.confirm(confirmCommand(placed));
 
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(placed).getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.SKIPPED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.SKIPPED);
         assertThat(paymentGateway.inquiryCount()).isEqualTo(0);
         assertThat(findStock().getOnHand()).isEqualTo(8);
     }

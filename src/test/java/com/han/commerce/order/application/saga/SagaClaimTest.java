@@ -1,4 +1,4 @@
-package com.han.commerce.order.application.recovery;
+package com.han.commerce.order.application.saga;
 
 import com.han.commerce.common.domain.Money;
 import com.han.commerce.order.application.checkout.OrderPaymentSaga;
@@ -9,8 +9,8 @@ import com.han.commerce.order.application.dto.TransitionOutcome;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
-import com.han.commerce.order.application.recovery.dto.SagaClaim;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
+import com.han.commerce.order.application.saga.dto.SagaClaim;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.OrderSaga;
@@ -44,7 +44,7 @@ class SagaClaimTest extends IntegrationTestSupport {
     private OrderSagaService sagaService;
 
     @Autowired
-    private PaymentRecoveryService recoveryService;
+    private OrderSagaWorker sagaWorker;
 
     @Autowired
     private PaymentCancelService cancelService;
@@ -96,9 +96,9 @@ class SagaClaimTest extends IntegrationTestSupport {
         return placed;
     }
 
-    private void runRecoveryWorker() {
+    private void runSagaWorker() {
         for (Long sagaId : sagaService.findDueSagaIds(10)) {
-            recoveryService.recover(sagaId);
+            sagaWorker.runNextStep(sagaId);
         }
     }
 
@@ -106,9 +106,9 @@ class SagaClaimTest extends IntegrationTestSupport {
     @DisplayName("한 워커 실행이 PG 취소를 호출하는 동안 다른 워커 실행이 돌아도 PG 취소는 한 번만 나간다")
     void secondWorkerDoesNotCancelWhileFirstIsCanceling() {
         PlaceOrderResult placed = placeOrderAndFailToConfirm();
-        paymentGateway.duringNextCancel(this::runRecoveryWorker);
+        paymentGateway.duringNextCancel(this::runSagaWorker);
 
-        runRecoveryWorker();
+        runSagaWorker();
 
         assertThat(paymentGateway.cancelCount()).isEqualTo(1);
         assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPENSATED);
@@ -128,7 +128,7 @@ class SagaClaimTest extends IntegrationTestSupport {
         clock.advance(Duration.ofSeconds(1));
         assertThat(sagaService.findDueSagaIds(10)).hasSize(1);
 
-        runRecoveryWorker();
+        runSagaWorker();
 
         assertThat(paymentGateway.cancelCount()).isEqualTo(1);
         assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPENSATED);
@@ -149,7 +149,7 @@ class SagaClaimTest extends IntegrationTestSupport {
         assertThat(first).contains(new SagaClaim(sagaId, 2));
         assertThat(second).isEmpty();
         assertThat(sagaService.findDueSagaIds(10)).isEmpty();
-        assertThat(recoveryService.recover(sagaId)).isEqualTo(RecoveryOutcome.SKIPPED);
+        assertThat(sagaWorker.runNextStep(sagaId)).isEqualTo(SagaStepOutcome.SKIPPED);
         assertThat(paymentGateway.inquiryCount()).isEqualTo(0);
     }
 
@@ -163,16 +163,16 @@ class SagaClaimTest extends IntegrationTestSupport {
         clock.advance(Duration.ofSeconds(30));
         SagaClaim current = sagaService.claim(sagaId).orElseThrow();
 
-        RecoveryOutcome late = sagaService.postpone(stale, "늦게 도착한 응답");
+        SagaStepOutcome late = sagaService.postpone(stale, "늦게 도착한 응답");
 
-        assertThat(late).isEqualTo(RecoveryOutcome.SKIPPED);
+        assertThat(late).isEqualTo(SagaStepOutcome.SKIPPED);
         assertThat(findSaga(placed).getAttemptCount()).isEqualTo(0);
         assertThat(findSaga(placed).isClaimed(clock.now())).isTrue();
         assertThat(sagaService.findDueSagaIds(10)).isEmpty();
 
-        RecoveryOutcome mine = sagaService.postpone(current, "inquiry timeout");
+        SagaStepOutcome mine = sagaService.postpone(current, "inquiry timeout");
 
-        assertThat(mine).isEqualTo(RecoveryOutcome.POSTPONED);
+        assertThat(mine).isEqualTo(SagaStepOutcome.POSTPONED);
         assertThat(findSaga(placed).getAttemptCount()).isEqualTo(1);
         assertThat(findSaga(placed).isClaimed(clock.now())).isFalse();
     }
@@ -195,17 +195,17 @@ class SagaClaimTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("복구 워커의 실행이 예외로 끝나면 실패한 시도로 기록하고 선점을 놓는다")
+    @DisplayName("사가 워커의 실행이 예외로 끝나면 실패한 시도로 기록하고 선점을 놓는다")
     void workerFailureIsRecordedAndReleased() {
         PlaceOrderResult placed = placeOrderAndTimeout();
         clock.advance(Duration.ofMinutes(1));
         paymentGateway.inquiryWillFindApprovedAmount(placed.payAmount() - 1_000);
-        recoveryService.recover(findSaga(placed).getId());
+        sagaWorker.runNextStep(findSaga(placed).getId());
         paymentGateway.duringNextCancel(() -> {
             throw new IllegalStateException("PG 연결 오류");
         });
 
-        assertThatThrownBy(() -> recoveryService.recover(findSaga(placed).getId()))
+        assertThatThrownBy(() -> sagaWorker.runNextStep(findSaga(placed).getId()))
                 .isInstanceOf(IllegalStateException.class);
 
         OrderSaga saga = findSaga(placed);
@@ -227,9 +227,9 @@ class SagaClaimTest extends IntegrationTestSupport {
         clock.advance(Duration.ofSeconds(30));
         sagaService.claim(sagaId).orElseThrow();
 
-        RecoveryOutcome outcome = cancelCompensator.run(stale);
+        SagaStepOutcome outcome = cancelCompensator.run(stale);
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.SKIPPED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.SKIPPED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(0);
     }
 

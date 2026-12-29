@@ -6,8 +6,8 @@ import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.checkout.dto.PaymentAttempt;
-import com.han.commerce.order.application.recovery.dto.SagaClaim;
-import com.han.commerce.order.application.recovery.policy.RecoveryPolicy;
+import com.han.commerce.order.application.saga.dto.SagaClaim;
+import com.han.commerce.order.application.saga.policy.SagaTimingPolicy;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
@@ -24,18 +24,18 @@ public class PaymentAttemptService {
     private final OrderRepository orderRepository;
     private final OrderSagaRepository sagaRepository;
     private final PaymentService paymentService;
-    private final RecoveryPolicy recoveryPolicy;
+    private final SagaTimingPolicy timingPolicy;
     private final ClockHolder clockHolder;
 
     public PaymentAttemptService(OrderRepository orderRepository,
                                  OrderSagaRepository sagaRepository,
                                  PaymentService paymentService,
-                                 RecoveryPolicy recoveryPolicy,
+                                 SagaTimingPolicy timingPolicy,
                                  ClockHolder clockHolder) {
         this.orderRepository = orderRepository;
         this.sagaRepository = sagaRepository;
         this.paymentService = paymentService;
-        this.recoveryPolicy = recoveryPolicy;
+        this.timingPolicy = timingPolicy;
         this.clockHolder = clockHolder;
     }
 
@@ -51,7 +51,7 @@ public class PaymentAttemptService {
 
         LocalDateTime now = clockHolder.now();
         OrderSaga saga = sagaRepository.save(OrderSaga.start(order.getId(), command.paymentKey(), now,
-                now.plus(recoveryPolicy.firstCheckDelay()), now.plus(recoveryPolicy.claimLease())));
+                now.plus(timingPolicy.firstCheckDelay()), now.plus(timingPolicy.claimLease())));
 
         return new PaymentAttempt(order.getId(), order.getOrderNo(), command.paymentKey(), order.getPayAmount(),
                 new SagaClaim(saga.getId(), saga.getClaimSeq()));
