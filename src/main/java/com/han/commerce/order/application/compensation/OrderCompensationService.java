@@ -8,6 +8,7 @@ import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.payment.application.PaymentService;
 import com.han.commerce.payment.application.dto.PaymentFailure;
 import com.han.commerce.payment.application.dto.RefundInfo;
@@ -53,11 +54,12 @@ public class OrderCompensationService {
     }
 
     @Transactional
-    public TransitionOutcome compensateCanceled(Long orderId, LocalDateTime canceledAt) {
+    public TransitionOutcome closeAfterPaymentCancel(Long orderId, Long sagaId, LocalDateTime canceledAt) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
-        OrderSaga saga = findSaga(orderId);
-        if (!saga.isCompensating()) {
+        OrderSaga saga = sagaRepository.findByIdForUpdate(sagaId)
+                .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
+        if (!saga.awaitsPaymentCancel()) {
             return TransitionOutcome.ALREADY_HANDLED;
         }
         RefundInfo refund = paymentService.getRefund(orderId);
@@ -69,7 +71,7 @@ public class OrderCompensationService {
     }
 
     private OrderSaga findSaga(Long orderId) {
-        return sagaRepository.findByOrderIdForUpdate(orderId)
+        return sagaRepository.findByTypeAndOrderIdForUpdate(SagaType.PAYMENT, orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
     }
 

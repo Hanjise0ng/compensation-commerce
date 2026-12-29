@@ -4,7 +4,6 @@ import com.han.commerce.common.domain.Money;
 import com.han.commerce.coupon.domain.MemberCouponStatus;
 import com.han.commerce.coupon.infrastructure.persistence.MemberCouponJpaRepository;
 import com.han.commerce.order.application.checkout.OrderPaymentSaga;
-import com.han.commerce.order.application.recovery.OrderSagaService;
 import com.han.commerce.order.application.checkout.PaymentConfirmNotice;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmResult;
@@ -12,12 +11,14 @@ import com.han.commerce.order.application.checkout.dto.PaymentConfirmStatus;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
-import com.han.commerce.order.application.recovery.PaymentRecoveryService;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.order.application.saga.OrderSagaService;
+import com.han.commerce.order.application.saga.OrderSagaWorker;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
 import com.han.commerce.order.domain.Order;
-import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.OrderStatus;
+import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.domain.PaymentStatus;
@@ -48,7 +49,7 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     private OrderPaymentSaga paymentConfirm;
 
     @Autowired
-    private PaymentRecoveryService recoveryService;
+    private OrderSagaWorker sagaWorker;
 
     @Autowired
     private OrderSagaService sagaService;
@@ -96,7 +97,7 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     }
 
     private OrderSaga findSaga(PlaceOrderResult placed) {
-        return sagaRepository.findByOrderId(findOrder(placed).getId()).orElseThrow();
+        return sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, findOrder(placed).getId()).orElseThrow();
     }
 
     private Refund findRefund(PlaceOrderResult placed) {
@@ -144,13 +145,13 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("기록된 결제 취소는 복구 워커가 PG에 요청하고, 취소되면 주문을 실패로 닫고 자원을 돌려준다")
+    @DisplayName("기록된 결제 취소는 사가 워커가 PG에 요청하고, 취소되면 주문을 실패로 닫고 자원을 돌려준다")
     void workerCancelsAndCompensates() {
         PlaceOrderResult placed = placeOrderAndFailToConfirm();
 
-        RecoveryOutcome outcome = recoveryService.recover(findSaga(placed).getId());
+        SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(placed).getId());
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.CANCELED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.CANCELED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(1);
         assertThat(paymentGateway.lastCanceledAmount()).isEqualTo(Money.of(placed.payAmount() - 1_000));
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.FAILED);
@@ -166,8 +167,8 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("복구 워커가 승인을 확인했지만 확정할 수 없으면 취소를 기록하고, 다음 실행에서 PG에 취소를 요청한다")
-    void recoveryRecordsThenCancelsOnNextRun() {
+    @DisplayName("사가 워커가 승인을 확인했지만 확정할 수 없으면 취소를 기록하고, 다음 실행에서 PG에 취소를 요청한다")
+    void workerRecordsThenCancelsOnNextRun() {
         PlaceOrderResult placed = placeOrder();
         paymentGateway.willTimeout();
         paymentConfirm.confirm(confirmCommand(placed));
@@ -175,16 +176,16 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
         paymentGateway.inquiryWillFindApprovedAmount(placed.payAmount() - 1_000);
         Long sagaId = findSaga(placed).getId();
 
-        RecoveryOutcome first = recoveryService.recover(sagaId);
+        SagaStepOutcome first = sagaWorker.runNextStep(sagaId);
 
-        assertThat(first).isEqualTo(RecoveryOutcome.CANCEL_REQUESTED);
+        assertThat(first).isEqualTo(SagaStepOutcome.CANCEL_REQUESTED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(0);
         assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.COMPENSATING);
         assertThat(sagaService.findDueSagaIds(10)).containsExactly(sagaId);
 
-        RecoveryOutcome second = recoveryService.recover(sagaId);
+        SagaStepOutcome second = sagaWorker.runNextStep(sagaId);
 
-        assertThat(second).isEqualTo(RecoveryOutcome.CANCELED);
+        assertThat(second).isEqualTo(SagaStepOutcome.CANCELED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(1);
         assertThat(paymentGateway.inquiryCount()).isEqualTo(1);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.FAILED);
@@ -200,9 +201,9 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
         paymentGateway.cancelWillFail("PG 점검 중");
         Long sagaId = findSaga(placed).getId();
 
-        RecoveryOutcome failed = recoveryService.recover(sagaId);
+        SagaStepOutcome failed = sagaWorker.runNextStep(sagaId);
 
-        assertThat(failed).isEqualTo(RecoveryOutcome.CANCEL_POSTPONED);
+        assertThat(failed).isEqualTo(SagaStepOutcome.CANCEL_POSTPONED);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.PAYING);
         assertThat(paymentStatus(placed)).isEqualTo(PaymentStatus.READY);
         assertThat(findRefund(placed).getStatus()).isEqualTo(RefundStatus.REQUESTED);
@@ -214,9 +215,9 @@ class PaymentCancelCompensationTest extends IntegrationTestSupport {
 
         clock.advance(Duration.ofSeconds(10));
         paymentGateway.cancelWillSucceed();
-        RecoveryOutcome outcome = recoveryService.recover(sagaId);
+        SagaStepOutcome outcome = sagaWorker.runNextStep(sagaId);
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.CANCELED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.CANCELED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(2);
         assertThat(paymentGateway.inquiryCount()).isEqualTo(0);
         assertThat(findOrder(placed).getStatus()).isEqualTo(OrderStatus.FAILED);

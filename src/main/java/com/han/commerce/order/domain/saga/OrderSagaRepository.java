@@ -12,9 +12,9 @@ public interface OrderSagaRepository {
 
     Optional<OrderSaga> findByIdForUpdate(Long id);
 
-    Optional<OrderSaga> findByOrderId(Long orderId);
+    Optional<OrderSaga> findByTypeAndOrderId(SagaType type, Long orderId);
 
-    Optional<OrderSaga> findByOrderIdForUpdate(Long orderId);
+    Optional<OrderSaga> findByTypeAndOrderIdForUpdate(SagaType type, Long orderId);
 
     List<Long> findDueIds(LocalDateTime now, int limit);
 

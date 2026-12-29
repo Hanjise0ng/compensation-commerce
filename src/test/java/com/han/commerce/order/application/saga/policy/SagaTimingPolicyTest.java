@@ -1,4 +1,4 @@
-package com.han.commerce.order.application.recovery.policy;
+package com.han.commerce.order.application.saga.policy;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -8,9 +8,9 @@ import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-class RecoveryPolicyTest {
+class SagaTimingPolicyTest {
 
-    private final RecoveryPolicy policy = new RecoveryPolicy(
+    private final SagaTimingPolicy policy = new SagaTimingPolicy(
             Duration.ofMinutes(1), Duration.ofSeconds(10), Duration.ofMinutes(10), 5, Duration.ofSeconds(30),
             Duration.ofMinutes(10));
 

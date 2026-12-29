@@ -1,6 +1,6 @@
-package com.han.commerce.order.application.recovery.dto;
+package com.han.commerce.order.application.saga.dto;
 
-public enum RecoveryOutcome {
+public enum SagaStepOutcome {
     CONFIRMED,
     COMPENSATED,
     POSTPONED,

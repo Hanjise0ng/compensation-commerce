@@ -7,6 +7,7 @@ import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.payment.application.PaymentService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -48,7 +49,7 @@ public class PaymentConfirmQueryService {
     }
 
     private String pendingMessage(Order order) {
-        OrderSaga saga = sagaRepository.findByOrderId(order.getId())
+        OrderSaga saga = 	sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, order.getId())
                 .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
         if (saga.isInProgress()) {
             return PaymentConfirmNotice.CHECKING.getMessage();

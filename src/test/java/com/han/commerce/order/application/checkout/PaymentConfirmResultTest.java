@@ -7,9 +7,10 @@ import com.han.commerce.order.application.checkout.dto.PaymentConfirmStatus;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
-import com.han.commerce.order.application.recovery.PaymentRecoveryService;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
-import com.han.commerce.order.application.recovery.dto.SagaClaim;
+import com.han.commerce.order.application.saga.OrderSagaWorker;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
+import com.han.commerce.order.application.saga.dto.SagaClaim;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.application.port.result.Approved;
@@ -39,7 +40,7 @@ class PaymentConfirmResultTest extends IntegrationTestSupport {
     private PaymentConfirmQueryService queryService;
 
     @Autowired
-    private PaymentRecoveryService recoveryService;
+    private OrderSagaWorker sagaWorker;
 
     @Autowired
     private OrderJpaRepository orderRepository;
@@ -114,13 +115,13 @@ class PaymentConfirmResultTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("복구 워커가 결제 취소를 끝낸 주문은 실패이고 결제를 취소했다고 알린다")
+    @DisplayName("사가 워커가 결제 취소를 끝낸 주문은 실패이고 결제를 취소했다고 알린다")
     void canceledAfterApproval() {
         PlaceOrderResult placed = placeOrder();
         paymentGateway.willApproveAmount(placed.payAmount() - 1_000);
         confirm(placed);
         Long orderId = orderId(placed);
-        recoveryService.recover(sagaRepository.findByOrderId(orderId).orElseThrow().getId());
+        sagaWorker.runNextStep(sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow().getId());
 
         PaymentConfirmResult result = queryService.getResult(orderId);
 
@@ -135,17 +136,17 @@ class PaymentConfirmResultTest extends IntegrationTestSupport {
         paymentGateway.willTimeout();
         confirm(placed);
         Long orderId = orderId(placed);
-        Long sagaId = sagaRepository.findByOrderId(orderId).orElseThrow().getId();
+        Long sagaId = sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow().getId();
         paymentGateway.inquiryWillFindApproved();
         clock.advance(Duration.ofMinutes(1));
-        recoveryService.recover(sagaId);
+        sagaWorker.runNextStep(sagaId);
 
         Approved approved = new Approved("pay-key-1", Money.of(placed.payAmount()), "CARD", clock.now());
         SagaClaim requestClaim = new SagaClaim(sagaId, 1);
-        RecoveryOutcome outcome = paymentFinisher.finish(requestClaim, orderId, approved);
+        SagaStepOutcome outcome = paymentFinisher.finish(requestClaim, orderId, approved);
         PaymentConfirmResult result = queryService.getResult(orderId);
 
-        assertThat(outcome).isEqualTo(RecoveryOutcome.SKIPPED);
+        assertThat(outcome).isEqualTo(SagaStepOutcome.SKIPPED);
         assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PAID);
     }
 

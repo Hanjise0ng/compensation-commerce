@@ -5,13 +5,14 @@ import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
-import com.han.commerce.order.application.recovery.OrderSagaService;
-import com.han.commerce.order.application.recovery.PaymentRecoveryService;
-import com.han.commerce.order.application.recovery.dto.RecoveryOutcome;
+import com.han.commerce.order.application.saga.OrderSagaService;
+import com.han.commerce.order.application.saga.OrderSagaWorker;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
 import com.han.commerce.order.domain.Order;
-import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.OrderStatus;
+import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.SagaStatus;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.domain.refund.RefundStatus;
@@ -40,7 +41,7 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
     private OrderSagaService sagaService;
 
     @Autowired
-    private PaymentRecoveryService recoveryService;
+    private OrderSagaWorker sagaWorker;
 
     @Autowired
     private OrderJpaRepository orderRepository;
@@ -66,12 +67,12 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
         paymentConfirm.confirm(new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1",
                 placed.payAmount()));
         Long orderId = orderRepository.findByOrderNo(placed.orderNo()).orElseThrow().getId();
-        recoveryService.recover(findSaga(orderId).getId());
+        sagaWorker.runNextStep(findSaga(orderId).getId());
         return orderId;
     }
 
     private OrderSaga findSaga(Long orderId) {
-        return sagaRepository.findByOrderId(orderId).orElseThrow();
+        return sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow();
     }
 
     @Test
@@ -86,9 +87,9 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
             clock.advance(Duration.between(clock.now(), findSaga(orderId).getNextCheckAt()));
             assertThat(sagaService.findDueSagaIds(10)).hasSize(1);
 
-            RecoveryOutcome outcome = recoveryService.recover(findSaga(orderId).getId());
+            SagaStepOutcome outcome = sagaWorker.runNextStep(findSaga(orderId).getId());
 
-            assertThat(outcome).isEqualTo(RecoveryOutcome.CANCEL_POSTPONED);
+            assertThat(outcome).isEqualTo(SagaStepOutcome.CANCEL_POSTPONED);
             assertThat(findSaga(orderId).getNextCheckAt()).isEqualTo(clock.now().plusSeconds(seconds));
         }
         assertThat(findSaga(orderId).getAttemptCount()).isEqualTo(4);
@@ -101,13 +102,13 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
         Long orderId = startFailingCancel();
         Long sagaId = findSaga(orderId).getId();
 
-        RecoveryOutcome last = null;
+        SagaStepOutcome last = null;
         for (int i = 0; i < 4; i++) {
             clock.advance(Duration.between(clock.now(), findSaga(orderId).getNextCheckAt()));
-            last = recoveryService.recover(sagaId);
+            last = sagaWorker.runNextStep(sagaId);
         }
 
-        assertThat(last).isEqualTo(RecoveryOutcome.CANCEL_GAVE_UP);
+        assertThat(last).isEqualTo(SagaStepOutcome.CANCEL_GAVE_UP);
         OrderSaga saga = findSaga(orderId);
         assertThat(saga.getStatus()).isEqualTo(SagaStatus.COMPENSATION_FAILED);
         assertThat(saga.getAttemptCount()).isEqualTo(5);
@@ -123,7 +124,7 @@ class PaymentCancelRetryTest extends IntegrationTestSupport {
 
         clock.advance(Duration.ofDays(1));
         assertThat(sagaService.findDueSagaIds(10)).isEmpty();
-        assertThat(recoveryService.recover(sagaId)).isEqualTo(RecoveryOutcome.SKIPPED);
+        assertThat(sagaWorker.runNextStep(sagaId)).isEqualTo(SagaStepOutcome.SKIPPED);
         assertThat(paymentGateway.cancelCount()).isEqualTo(5);
     }
 

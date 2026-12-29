@@ -31,6 +31,6 @@ commerce:
     payment-window: PT15M
     expiration-batch-size: 50
   payment:
-    recovery-batch-size: 20
+    saga-batch-size: 20
   pg:
     stub-delay-ms: 0

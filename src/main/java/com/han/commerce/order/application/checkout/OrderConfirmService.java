@@ -8,6 +8,7 @@ import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderRepository;
 import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.payment.application.PaymentService;
 import com.han.commerce.payment.application.port.result.Approved;
 import com.han.commerce.stock.application.StockService;
@@ -41,7 +42,7 @@ public class OrderConfirmService {
     public TransitionOutcome confirm(Long orderId, Approved approved) {
         Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
-        OrderSaga saga = sagaRepository.findByOrderIdForUpdate(orderId)
+        OrderSaga saga = sagaRepository.findByTypeAndOrderIdForUpdate(SagaType.PAYMENT, orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
         if (!saga.isInProgress()) {
             return TransitionOutcome.ALREADY_HANDLED;

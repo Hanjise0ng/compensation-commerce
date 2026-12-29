@@ -8,6 +8,7 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.SagaStatus;
+import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
 import com.han.commerce.payment.application.port.result.Approved;
@@ -54,7 +55,7 @@ class ConfirmConcurrencyTest extends IntegrationTestSupport {
     private StockHistoryJpaRepository stockHistoryRepository;
 
     @Test
-    @DisplayName("요청 스레드와 복구 워커가 같은 주문을 동시에 확정하면 한쪽만 확정하고 다른 쪽은 물러난다")
+    @DisplayName("요청 스레드와 사가 워커가 같은 주문을 동시에 확정하면 한쪽만 확정하고 다른 쪽은 물러난다")
     void confirmOnlyOnce() throws InterruptedException {
         Long memberId = fixtures.member();
         Product product = fixtures.product("키보드", 10_000, 10);
@@ -103,7 +104,7 @@ class ConfirmConcurrencyTest extends IntegrationTestSupport {
         assertThat(stock.getOnHand()).isEqualTo(8);
         assertThat(stock.getReserved()).isEqualTo(0);
         assertThat(stockHistoryRepository.countByOrderIdAndType(orderId, StockHistoryType.COMMIT)).isEqualTo(1L);
-        assertThat(sagaRepository.findByOrderId(orderId).orElseThrow().getStatus()).isEqualTo(SagaStatus.COMPLETED);
+        assertThat(sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, orderId).orElseThrow().getStatus()).isEqualTo(SagaStatus.COMPLETED);
     }
 
 }

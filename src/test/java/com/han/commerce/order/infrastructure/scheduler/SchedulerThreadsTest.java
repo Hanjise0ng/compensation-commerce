@@ -21,7 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @TestPropertySource(properties = {
         "commerce.scheduler.enabled=true",
-        "commerce.payment.recovery-interval-ms=100",
+        "commerce.payment.saga-interval-ms=100",
         "commerce.order.expiration-interval-ms=100"
 })
 class SchedulerThreadsTest extends IntegrationTestSupport {
@@ -53,8 +53,8 @@ class SchedulerThreadsTest extends IntegrationTestSupport {
     }
 
     @Test
-    @DisplayName("복구 워커가 PG 응답을 기다리며 멈춰 있어도 기한이 지난 주문은 만료된다")
-    void expirationRunsWhileRecoveryWaits() throws InterruptedException {
+    @DisplayName("사가 워커가 PG 응답을 기다리며 멈춰 있어도 기한이 지난 주문은 만료된다")
+    void expirationRunsWhileSagaWorkerWaits() throws InterruptedException {
         Long memberId = fixtures.member();
         Product product = fixtures.product("키보드", 10_000, 10);
         PlaceOrderResult paying = placementFacade.place(new PlaceOrderCommand(memberId, "key-1",
@@ -67,12 +67,12 @@ class SchedulerThreadsTest extends IntegrationTestSupport {
         paymentGateway.blockNextInquiry();
 
         clock.advance(Duration.ofMinutes(2));
-        boolean recoveryIsWaiting = paymentGateway.awaitInquiryEntered(WAIT_LIMIT);
+        boolean sagaWorkerIsWaiting = paymentGateway.awaitInquiryEntered(WAIT_LIMIT);
         clock.advance(Duration.ofMinutes(14));
         boolean expired = becomes(waiting.orderNo(), OrderStatus.EXPIRED);
         paymentGateway.releaseInquiry();
 
-        assertThat(recoveryIsWaiting).isTrue();
+        assertThat(sagaWorkerIsWaiting).isTrue();
         assertThat(expired).isTrue();
         assertThat(statusOf(paying.orderNo())).isEqualTo(OrderStatus.PAYING);
     }
