@@ -129,7 +129,6 @@ public class Order extends BaseEntity {
             throw new DomainException(ErrorCode.ORDER_NOT_EXPIRED, orderNo);
         }
         this.status = OrderStatus.EXPIRED;
-        this.failureReason = "결제 기한 만료";
         this.expiresAt = null;
     }
 
