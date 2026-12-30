@@ -3,6 +3,7 @@ package com.han.commerce.order.presentation;
 import com.han.commerce.auth.AuthenticatedMember;
 import com.han.commerce.auth.LoginMember;
 import com.han.commerce.order.application.cancellation.OrderCancelService;
+import com.han.commerce.order.application.cancellation.dto.OrderCancelResult;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.application.query.OrderQueryService;
@@ -51,8 +52,10 @@ public class OrderController {
     }
 
     @PostMapping("/{orderNo}/cancel")
-    public OrderCancelResponse cancel(@LoginMember AuthenticatedMember member, @PathVariable String orderNo) {
-        return OrderCancelResponse.from(cancelService.cancel(member.memberId(), orderNo));
+    public ResponseEntity<OrderCancelResponse> cancel(@LoginMember AuthenticatedMember member, @PathVariable String orderNo) {
+        OrderCancelResult result = cancelService.cancel(member.memberId(), orderNo);
+        HttpStatus status = result.isCompleted() ? HttpStatus.OK : HttpStatus.ACCEPTED;
+        return ResponseEntity.status(status).body(OrderCancelResponse.from(result));
     }
 
 }

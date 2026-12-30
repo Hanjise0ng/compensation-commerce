@@ -142,4 +142,38 @@ class OrderApiTest extends IntegrationTestSupport {
         assertThat(status).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
+    @Test
+    @DisplayName("결제를 마친 주문을 취소하면 202와 취소 요청 상태를 돌려준다")
+    void cancelPaidOrder() {
+        Long memberId = fixtures.member();
+        Product product = fixtures.product("키보드", 10_000, 10);
+        Map created = client().post().uri("/api/orders")
+                .header("X-Member-Id", String.valueOf(memberId))
+                .header("Idempotency-Key", "key-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(orderBody(product.getId(), 1))
+                .retrieve()
+                .body(Map.class);
+        client().post().uri("/api/payments/confirm")
+                .header("X-Member-Id", String.valueOf(memberId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Map.of("orderNo", created.get("orderNo"), "paymentKey", "pay-key-1",
+                        "amount", created.get("payAmount")))
+                .retrieve()
+                .body(Map.class);
+
+        ResponseEntity<Map> canceled = client().post().uri("/api/orders/{orderNo}/cancel", created.get("orderNo"))
+                .header("X-Member-Id", String.valueOf(memberId))
+                .retrieve()
+                .toEntity(Map.class);
+
+        assertThat(canceled.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(canceled.getBody().get("status")).isEqualTo("CANCEL_REQUESTED");
+        Map detail = client().get().uri("/api/orders/{orderNo}", created.get("orderNo"))
+                .header("X-Member-Id", String.valueOf(memberId))
+                .retrieve()
+                .body(Map.class);
+        assertThat(detail.get("status")).isEqualTo("CANCEL_REQUESTED");
+    }
+
 }

@@ -12,4 +12,8 @@ public record OrderCancelResult(String orderNo, OrderStatus status, String messa
         return new OrderCancelResult(orderNo, OrderStatus.CANCEL_REQUESTED, message);
     }
 
+    public boolean isCompleted() {
+        return status == OrderStatus.CANCELED;
+    }
+
 }
