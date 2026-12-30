@@ -67,4 +67,20 @@ class PaymentTest {
         assertErrorCode(() -> failed.cancel(NOW), ErrorCode.INVALID_PAYMENT_STATE);
     }
 
+    @Test
+    @DisplayName("승인된 결제 건만 환불을 요청할 수 있다")
+    void validateRefundable() {
+        Payment approved = Payment.ready(100L, Money.of(20_000));
+        approved.approve("CARD", NOW);
+        Payment ready = Payment.ready(101L, Money.of(20_000));
+        Payment canceled = Payment.ready(102L, Money.of(20_000));
+        canceled.approve("CARD", NOW);
+        canceled.cancel(NOW.plusMinutes(1));
+
+        approved.validateRefundable();
+
+        assertErrorCode(ready::validateRefundable, ErrorCode.INVALID_PAYMENT_STATE);
+        assertErrorCode(canceled::validateRefundable, ErrorCode.INVALID_PAYMENT_STATE);
+    }
+
 }

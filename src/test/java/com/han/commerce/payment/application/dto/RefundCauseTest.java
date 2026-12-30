@@ -20,6 +20,16 @@ class RefundCauseTest {
     }
 
     @Test
+    @DisplayName("회원 취소로 환불하면 상세 없이 사유만 담긴다")
+    void memberCanceledHasNoDetail() {
+        RefundCause cause = RefundCause.memberCanceled();
+
+        assertThat(cause.reason()).isEqualTo(RefundReason.MEMBER_CANCELED);
+        assertThat(cause.detail()).isNull();
+        assertThat(cause.description()).isEqualTo("회원 주문 취소");
+    }
+
+    @Test
     @DisplayName("상세가 없는 사유는 분류의 문장만으로 풀어 쓴다")
     void describeWithoutDetail() {
         assertThat(RefundReason.ORDER_CONFIRM_FAILED.describe(null)).isEqualTo("주문 확정 실패");

@@ -114,6 +114,10 @@ public class Payment extends BaseEntity {
         return status;
     }
 
+    public void validateRefundable() {
+        requireStatus(PaymentStatus.APPROVED);
+    }
+
     public boolean isCanceled() {
         return status == PaymentStatus.CANCELED;
     }
