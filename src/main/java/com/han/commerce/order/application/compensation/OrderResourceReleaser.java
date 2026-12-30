@@ -23,6 +23,15 @@ public class OrderResourceReleaser {
 
     public void release(Order order) {
         stockService.release(order.getId(), order.quantityByProductId());
+        restoreDiscounts(order);
+    }
+
+    public void restock(Order order) {
+        stockService.restock(order.getId(), order.quantityByProductId());
+        restoreDiscounts(order);
+    }
+
+    private void restoreDiscounts(Order order) {
         if (order.usesCoupon()) {
             couponService.restore(order.getMemberCouponId());
         }
