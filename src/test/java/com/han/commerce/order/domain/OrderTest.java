@@ -37,6 +37,12 @@ class OrderTest {
         return order;
     }
 
+    private Order paidOrder() {
+        Order order = payingOrder();
+        order.completePayment(Money.of(20_000), NOW.plusMinutes(1));
+        return order;
+    }
+
     @Test
     @DisplayName("주문을 만들면 금액이 계산되고 결제 대기 상태가 된다")
     void place() {
@@ -201,6 +207,51 @@ class OrderTest {
         assertErrorCode(() -> failed.cancel(NOW), ErrorCode.ORDER_NOT_CANCELABLE);
         assertErrorCode(() -> expired.cancel(NOW), ErrorCode.ORDER_NOT_CANCELABLE);
         assertErrorCode(() -> canceled.cancel(NOW), ErrorCode.ORDER_NOT_CANCELABLE);
+    }
+
+    @Test
+    @DisplayName("결제를 마친 주문은 취소를 접수하면 취소 요청 상태가 되고, 취소 시각은 아직 없다")
+    void requestCancel() {
+        Order order = paidOrder();
+
+        order.requestCancel();
+
+        assertThat(order.isCancelRequested()).isTrue();
+        assertThat(order.getCanceledAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("결제를 마치지 않은 주문에는 결제 후 취소를 접수할 수 없다")
+    void cannotRequestCancelUnlessPaid() {
+        Order pending = pendingOrder();
+        Order paying = payingOrder();
+        Order requested = paidOrder();
+        requested.requestCancel();
+
+        assertErrorCode(pending::requestCancel, ErrorCode.ORDER_NOT_CANCELABLE);
+        assertErrorCode(paying::requestCancel, ErrorCode.PAYMENT_IN_PROGRESS);
+        assertErrorCode(requested::requestCancel, ErrorCode.ORDER_NOT_CANCELABLE);
+    }
+
+    @Test
+    @DisplayName("취소 요청 상태의 주문은 환불이 끝나면 취소로 닫히고 취소 시각이 남는다")
+    void completeCancel() {
+        Order order = paidOrder();
+        order.requestCancel();
+
+        order.completeCancel(NOW.plusMinutes(5));
+
+        assertThat(order.isCanceled()).isTrue();
+        assertThat(order.getCanceledAt()).isEqualTo(NOW.plusMinutes(5));
+    }
+
+    @Test
+    @DisplayName("취소를 접수하지 않은 주문은 취소 완료로 닫을 수 없다")
+    void cannotCompleteCancelWithoutRequest() {
+        Order paid = paidOrder();
+
+        assertErrorCode(() -> paid.completeCancel(NOW), ErrorCode.INVALID_ORDER_STATE);
+        assertThat(paid.isPaid()).isTrue();
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.han.commerce.order.application.checkout;
 
 import com.han.commerce.common.domain.Money;
+import com.han.commerce.common.domain.error.ErrorCode;
+import com.han.commerce.order.application.cancellation.OrderCancelService;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmResult;
 import com.han.commerce.order.application.checkout.dto.PaymentConfirmStatus;
@@ -8,8 +10,9 @@ import com.han.commerce.order.application.placement.OrderPlacementFacade;
 import com.han.commerce.order.application.placement.dto.PlaceOrderCommand;
 import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.application.saga.OrderSagaWorker;
-import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
 import com.han.commerce.order.application.saga.dto.SagaClaim;
+import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
+import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
@@ -23,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.time.Duration;
 import java.util.List;
 
+import static com.han.commerce.support.DomainAssertions.assertErrorCode;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class PaymentConfirmResultTest extends IntegrationTestSupport {
@@ -41,6 +45,9 @@ class PaymentConfirmResultTest extends IntegrationTestSupport {
 
     @Autowired
     private OrderSagaWorker sagaWorker;
+
+    @Autowired
+    private OrderCancelService cancelService;
 
     @Autowired
     private OrderJpaRepository orderRepository;
@@ -148,6 +155,42 @@ class PaymentConfirmResultTest extends IntegrationTestSupport {
 
         assertThat(outcome).isEqualTo(SagaStepOutcome.SKIPPED);
         assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PAID);
+    }
+
+    @Test
+    @DisplayName("결제가 확정된 뒤 취소가 접수된 주문에도 결제 요청에는 결제 완료로 응답한다")
+    void paidEvenIfCancelRequestedMeanwhile() {
+        PlaceOrderResult placed = placeOrder();
+        confirm(placed);
+        cancelService.cancel(memberId, placed.orderNo());
+
+        PaymentConfirmResult result = queryService.getResult(orderId(placed));
+
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PAID);
+    }
+
+    @Test
+    @DisplayName("결제가 확정된 뒤 환불까지 끝난 주문에도 결제 요청에는 결제 완료로 응답한다")
+    void paidEvenIfRefundedMeanwhile() {
+        PlaceOrderResult placed = placeOrder();
+        confirm(placed);
+        cancelService.cancel(memberId, placed.orderNo());
+        Long orderId = orderId(placed);
+        sagaWorker.runNextStep(sagaRepository.findByTypeAndOrderId(SagaType.REFUND, orderId).orElseThrow().getId());
+
+        PaymentConfirmResult result = queryService.getResult(orderId);
+
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELED);
+        assertThat(result.status()).isEqualTo(PaymentConfirmStatus.PAID);
+    }
+
+    @Test
+    @DisplayName("결제 전에 취소한 주문은 결제된 적이 없으므로 결제 결과로 답하지 않는다")
+    void canceledBeforePaymentIsNotPaymentResult() {
+        PlaceOrderResult placed = placeOrder();
+        cancelService.cancel(memberId, placed.orderNo());
+
+        assertErrorCode(() -> queryService.getResult(orderId(placed)), ErrorCode.INVALID_ORDER_STATE);
     }
 
 }

@@ -9,6 +9,10 @@ public record RefundCause(RefundReason reason, String detail) {
         return new RefundCause(RefundReason.ORDER_CONFIRM_FAILED, violated.name());
     }
 
+    public static RefundCause memberCanceled() {
+        return new RefundCause(RefundReason.MEMBER_CANCELED, null);
+    }
+
     public String description() {
         return reason.describe(detail);
     }

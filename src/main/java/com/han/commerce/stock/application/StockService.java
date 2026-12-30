@@ -37,6 +37,10 @@ public class StockService {
         apply(quantityByProductId, (stock, quantity) -> stock.release(quantity, orderId));
     }
 
+    public void restock(Long orderId, Map<Long, Integer> quantityByProductId) {
+        apply(quantityByProductId, (stock, quantity) -> stock.restock(quantity, orderId));
+    }
+
     private void apply(Map<Long, Integer> quantityByProductId,
                        BiFunction<Stock, Integer, StockHistory> change) {
         Map<Long, Stock> stocks = lockInProductIdOrder(quantityByProductId.keySet());

@@ -62,12 +62,27 @@ public class OrderCompensationService {
         if (!saga.awaitsPaymentCancel()) {
             return TransitionOutcome.ALREADY_HANDLED;
         }
-        RefundInfo refund = paymentService.getRefund(orderId);
+        if (saga.isRefund()) {
+            closeAsCanceled(order, saga);
+        } else {
+            closeAsFailed(order, saga);
+        }
+        paymentService.completeCancel(orderId, canceledAt);
+        return TransitionOutcome.APPLIED;
+    }
+
+    private void closeAsCanceled(Order order, OrderSaga refundSaga) {
+        LocalDateTime now = clockHolder.now();
+        order.completeCancel(now);
+        resourceReleaser.restock(order);
+        refundSaga.complete(now);
+    }
+
+    private void closeAsFailed(Order order, OrderSaga paymentSaga) {
+        RefundInfo refund = paymentService.getRefund(order.getId());
         order.fail(refund.reasonDescription());
         resourceReleaser.release(order);
-        paymentService.completeCancel(orderId, canceledAt);
-        saga.compensated(clockHolder.now());
-        return TransitionOutcome.APPLIED;
+        paymentSaga.compensated(clockHolder.now());
     }
 
     private OrderSaga findSaga(Long orderId) {

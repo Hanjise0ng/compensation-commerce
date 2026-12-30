@@ -1,6 +1,7 @@
 package com.han.commerce.order.application.cancellation;
 
 import com.han.commerce.common.domain.error.DomainException;
+import com.han.commerce.order.application.checkout.OrderPaymentSaga;
 import com.han.commerce.order.application.checkout.PaymentAttemptService;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.placement.OrderPlacementFacade;
@@ -9,6 +10,7 @@ import com.han.commerce.order.application.placement.dto.PlaceOrderResult;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
+import com.han.commerce.payment.infrastructure.persistence.RefundJpaRepository;
 import com.han.commerce.product.domain.Product;
 import com.han.commerce.stock.domain.StockHistoryType;
 import com.han.commerce.stock.infrastructure.persistence.StockHistoryJpaRepository;
@@ -46,6 +48,12 @@ class OrderCancelConcurrencyTest extends IntegrationTestSupport {
 
     @Autowired
     private StockHistoryJpaRepository stockHistoryRepository;
+
+    @Autowired
+    private OrderPaymentSaga paymentSaga;
+
+    @Autowired
+    private RefundJpaRepository refundRepository;
 
     private Long memberId;
     private Product product;
@@ -123,6 +131,27 @@ class OrderCancelConcurrencyTest extends IntegrationTestSupport {
         assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.CANCELED);
         assertThat(stockRepository.findByProductId(product.getId()).orElseThrow().getReserved()).isEqualTo(0);
         assertThat(stockHistoryRepository.countByOrderIdAndType(orderId, StockHistoryType.RELEASE)).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("결제를 마친 주문에 취소 두 건이 동시에 와도 둘 다 접수 결과를 받고 환불 요청은 한 건만 생긴다")
+    void cancelPaidOrderTwiceAtOnce() throws InterruptedException {
+        Long orderId = placeOrder();
+        paymentSaga.confirm(new ConfirmPaymentCommand(memberId, placed.orderNo(), "pay-key-1", placed.payAmount()));
+        AtomicInteger succeeded = new AtomicInteger();
+        AtomicInteger rejected = new AtomicInteger();
+
+        runTogether(
+                () -> cancelService.cancel(memberId, placed.orderNo()),
+                () -> cancelService.cancel(memberId, placed.orderNo()),
+                succeeded, rejected);
+
+        assertThat(succeeded.get()).isEqualTo(2);
+        assertThat(rejected.get()).isEqualTo(0);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus())
+                .isEqualTo(OrderStatus.CANCEL_REQUESTED);
+        assertThat(refundRepository.count()).isEqualTo(1L);
+        assertThat(paymentGateway.cancelCount()).isEqualTo(0);
     }
 
 }

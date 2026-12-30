@@ -55,6 +55,19 @@ public class PaymentService {
         return findPayment(orderId).isCanceled();
     }
 
+    public boolean wasApproved(Long orderId) {
+        return findPayment(orderId).wasApproved();
+    }
+
+    public RefundInfo requestFullRefund(Long orderId, RefundCause cause, LocalDateTime now) {
+        Payment payment = findPayment(orderId);
+        payment.validateRefundable();
+        Refund refund = refundRepository.save(
+                Refund.request(orderId, payment.getPaymentKey(), payment.getAmount(),
+                        cause.reason(), cause.detail(), now));
+        return RefundInfo.from(refund);
+    }
+
     public RefundInfo getRefund(Long orderId) {
         return RefundInfo.from(findRefund(orderId));
     }

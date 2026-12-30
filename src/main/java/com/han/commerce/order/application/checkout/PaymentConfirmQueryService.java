@@ -33,12 +33,24 @@ public class PaymentConfirmQueryService {
                 .orElseThrow(() -> new DomainException(ErrorCode.ORDER_NOT_FOUND));
         String orderNo = order.getOrderNo();
         return switch (order.getStatus()) {
-            case PAID -> PaymentConfirmResult.paid(orderNo);
+            case PAID, CANCEL_REQUESTED -> PaymentConfirmResult.paid(orderNo);
+            case CANCELED -> resultOfCanceledOrder(order);
             case FAILED -> PaymentConfirmResult.failed(orderNo, failureMessage(order));
             case PAYING -> PaymentConfirmResult.pending(orderNo, pendingMessage(order));
-            case PENDING, EXPIRED, CANCEL_REQUESTED, CANCELED ->
-                    throw new DomainException(ErrorCode.INVALID_ORDER_STATE, orderNo + ", 현재 " + order.getStatus());
+            case PENDING, EXPIRED -> throw notPaymentResult(order);
         };
+    }
+
+    private PaymentConfirmResult resultOfCanceledOrder(Order order) {
+        if (paymentService.wasApproved(order.getId())) {
+            return PaymentConfirmResult.paid(order.getOrderNo());
+        }
+        throw notPaymentResult(order);
+    }
+
+    private DomainException notPaymentResult(Order order) {
+        return new DomainException(ErrorCode.INVALID_ORDER_STATE,
+                order.getOrderNo() + ", 현재 " + order.getStatus());
     }
 
     private String failureMessage(Order order) {
@@ -49,7 +61,7 @@ public class PaymentConfirmQueryService {
     }
 
     private String pendingMessage(Order order) {
-        OrderSaga saga = 	sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, order.getId())
+        OrderSaga saga = sagaRepository.findByTypeAndOrderId(SagaType.PAYMENT, order.getId())
                 .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
         if (saga.isInProgress()) {
             return PaymentConfirmNotice.CHECKING.getMessage();
