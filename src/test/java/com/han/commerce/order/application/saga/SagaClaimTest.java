@@ -1,6 +1,7 @@
 package com.han.commerce.order.application.saga;
 
 import com.han.commerce.common.domain.Money;
+import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.order.application.checkout.OrderPaymentSaga;
 import com.han.commerce.order.application.checkout.dto.ConfirmPaymentCommand;
 import com.han.commerce.order.application.compensation.PaymentCancelCompensator;
@@ -14,10 +15,11 @@ import com.han.commerce.order.application.saga.dto.SagaClaim;
 import com.han.commerce.order.domain.Order;
 import com.han.commerce.order.domain.OrderStatus;
 import com.han.commerce.order.domain.saga.OrderSaga;
-import com.han.commerce.order.domain.saga.SagaStatus;
 import com.han.commerce.order.domain.saga.SagaType;
+import com.han.commerce.order.domain.saga.SagaStatus;
 import com.han.commerce.order.infrastructure.persistence.OrderJpaRepository;
 import com.han.commerce.order.infrastructure.persistence.OrderSagaJpaRepository;
+import com.han.commerce.payment.application.dto.RefundCause;
 import com.han.commerce.payment.infrastructure.persistence.RefundJpaRepository;
 import com.han.commerce.product.domain.Product;
 import com.han.commerce.support.IntegrationTestSupport;
@@ -187,7 +189,7 @@ class SagaClaimTest extends IntegrationTestSupport {
         sagaService.claim(saga.getId()).orElseThrow();
 
         TransitionOutcome outcome = cancelService.request(stale, saga.getOrderId(),
-                Money.of(placed.payAmount()), "주문 확정 실패");
+                Money.of(placed.payAmount()), RefundCause.confirmFailed(ErrorCode.PAYMENT_AMOUNT_MISMATCH));
 
         assertThat(outcome).isEqualTo(TransitionOutcome.ALREADY_HANDLED);
         assertThat(findSaga(placed).getStatus()).isEqualTo(SagaStatus.STARTED);

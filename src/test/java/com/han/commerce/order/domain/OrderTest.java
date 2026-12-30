@@ -153,6 +153,7 @@ class OrderTest {
         order.expire(NOW.plusMinutes(15));
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.EXPIRED);
+        assertThat(order.getFailureReason()).isNull();
         assertThat(order.getExpiresAt()).isNull();
     }
 

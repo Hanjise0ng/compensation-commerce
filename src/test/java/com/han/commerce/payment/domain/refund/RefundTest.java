@@ -17,9 +17,13 @@ class RefundTest {
     @Test
     @DisplayName("환불을 요청하면 요청 상태이고 완료 시각은 비어 있다")
     void request() {
-        Refund refund = Refund.request(1L, "pay-key-1", Money.of(14_000), "주문 확정 실패", NOW);
+        Refund refund = Refund.request(1L, "pay-key-1", Money.of(14_000),
+                RefundReason.ORDER_CONFIRM_FAILED, "PAYMENT_AMOUNT_MISMATCH", NOW);
 
         assertThat(refund.getStatus()).isEqualTo(RefundStatus.REQUESTED);
+        assertThat(refund.getReason()).isEqualTo(RefundReason.ORDER_CONFIRM_FAILED);
+        assertThat(refund.getReasonDetail()).isEqualTo("PAYMENT_AMOUNT_MISMATCH");
+        assertThat(refund.describeReason()).isEqualTo("주문 확정 실패: PAYMENT_AMOUNT_MISMATCH");
         assertThat(refund.getAmount()).isEqualTo(Money.of(14_000));
         assertThat(refund.getRequestedAt()).isEqualTo(NOW);
         assertThat(refund.getCompletedAt()).isNull();
@@ -28,7 +32,8 @@ class RefundTest {
     @Test
     @DisplayName("완료하면 완료 시각이 남고 다시 완료할 수 없다")
     void complete() {
-        Refund refund = Refund.request(1L, "pay-key-1", Money.of(14_000), "주문 확정 실패", NOW);
+        Refund refund = Refund.request(1L, "pay-key-1", Money.of(14_000),
+                RefundReason.ORDER_CONFIRM_FAILED, "PAYMENT_AMOUNT_MISMATCH", NOW);
 
         refund.complete(NOW.plusSeconds(5));
 

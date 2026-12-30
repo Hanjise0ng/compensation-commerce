@@ -4,6 +4,7 @@ import com.han.commerce.common.domain.Money;
 import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.common.domain.error.ErrorCode;
 import com.han.commerce.payment.application.dto.PaymentFailure;
+import com.han.commerce.payment.application.dto.RefundCause;
 import com.han.commerce.payment.application.dto.RefundInfo;
 import com.han.commerce.payment.domain.Payment;
 import com.han.commerce.payment.domain.PaymentRepository;
@@ -46,8 +47,8 @@ public class PaymentService {
         findPayment(orderId).fail(failure.reason(), failure.pgCode(), failure.message());
     }
 
-    public void requestRefund(Long orderId, String paymentKey, Money amount, String reason, LocalDateTime now) {
-        refundRepository.save(Refund.request(orderId, paymentKey, amount, reason, now));
+    public void requestRefund(Long orderId, String paymentKey, Money amount, RefundCause cause, LocalDateTime now) {
+        refundRepository.save(Refund.request(orderId, paymentKey, amount, cause.reason(), cause.detail(), now));
     }
 
     public boolean isCanceled(Long orderId) {

@@ -27,6 +27,7 @@ public class FakePaymentGateway implements PaymentGateway {
     private volatile PaymentResult inquiryScripted;
     private volatile String cancelFailure;
     private volatile Money lastCanceledAmount;
+    private volatile String lastCancelReason;
     private volatile long delayMs;
     private volatile Runnable duringNextCancel;
     private volatile CountDownLatch inquiryEntered = new CountDownLatch(0);
@@ -102,6 +103,7 @@ public class FakePaymentGateway implements PaymentGateway {
         this.inquiryScripted = null;
         this.cancelFailure = null;
         this.lastCanceledAmount = null;
+        this.lastCancelReason = null;
         this.delayMs = 0;
         this.duringNextCancel = null;
         releaseInquiry();
@@ -124,6 +126,10 @@ public class FakePaymentGateway implements PaymentGateway {
 
     public Money lastCanceledAmount() {
         return lastCanceledAmount;
+    }
+
+    public String lastCancelReason() {
+        return lastCancelReason;
     }
 
     @Override
@@ -150,6 +156,7 @@ public class FakePaymentGateway implements PaymentGateway {
     public CancelResult cancel(PaymentCancelRequest request) {
         cancelCount.incrementAndGet();
         lastCanceledAmount = request.amount();
+        lastCancelReason = request.reason();
         runDuringCancel();
         if (cancelFailure != null) {
             return new CancelFailed(cancelFailure);
