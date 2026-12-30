@@ -31,6 +31,18 @@ class OrderApiTest extends IntegrationTestSupport {
                 "pointAmount", 0);
     }
 
+    private Map rejectedOrder(Long memberId, Map<String, Object> body) {
+        return client().post().uri("/api/orders")
+                .header("X-Member-Id", String.valueOf(memberId))
+                .header("Idempotency-Key", "key-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(body)
+                .exchange((request, response) -> {
+                    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    return response.bodyTo(Map.class);
+                });
+    }
+
     @Test
     @DisplayName("인증 헤더가 없으면 401을 응답한다")
     void unauthenticated() {
@@ -174,6 +186,38 @@ class OrderApiTest extends IntegrationTestSupport {
                 .retrieve()
                 .body(Map.class);
         assertThat(detail.get("status")).isEqualTo("CANCEL_REQUESTED");
+    }
+
+    @Test
+    @DisplayName("주문 항목이 비어 있으면 요청 검증 단계에서 400으로 거절한다")
+    void rejectsEmptyItems() {
+        Long memberId = fixtures.member();
+
+        Map problem = rejectedOrder(memberId, Map.of("items", List.of(), "pointAmount", 0));
+
+        assertThat(problem.get("title")).isEqualTo("Bad Request");
+    }
+
+    @Test
+    @DisplayName("수량이 0인 항목이 있으면 요청 검증 단계에서 400으로 거절한다")
+    void rejectsItemWithZeroQuantity() {
+        Long memberId = fixtures.member();
+        Product product = fixtures.product("키보드", 10_000, 10);
+
+        Map problem = rejectedOrder(memberId, orderBody(product.getId(), 0));
+
+        assertThat(problem.get("title")).isEqualTo("Bad Request");
+    }
+
+    @Test
+    @DisplayName("상품 ID가 없는 항목이 있으면 요청 검증 단계에서 400으로 거절한다")
+    void rejectsItemWithoutProductId() {
+        Long memberId = fixtures.member();
+
+        Map problem = rejectedOrder(memberId,
+                Map.of("items", List.of(Map.of("quantity", 1)), "pointAmount", 0));
+
+        assertThat(problem.get("title")).isEqualTo("Bad Request");
     }
 
 }

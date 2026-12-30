@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.PositiveOrZero;
 import java.util.List;
 
-public record PlaceOrderRequest(@NotEmpty @Valid List<Item> items,
+public record PlaceOrderRequest(@NotEmpty List<@Valid Item> items,
                                 Long memberCouponId,
                                 @PositiveOrZero long pointAmount) {
 
