@@ -122,6 +122,10 @@ public class Payment extends BaseEntity {
         return status == PaymentStatus.CANCELED;
     }
 
+    public boolean wasApproved() {
+        return approvedAt != null;
+    }
+
     public PaymentFailureReason getFailureReason() {
         return failureReason;
     }

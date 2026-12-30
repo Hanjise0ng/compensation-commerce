@@ -68,6 +68,22 @@ class PaymentTest {
     }
 
     @Test
+    @DisplayName("승인된 적이 있는 결제 건은 취소된 뒤에도 승인된 적이 있다고 답한다")
+    void wasApproved() {
+        Payment approvedThenCanceled = Payment.ready(100L, Money.of(20_000));
+        approvedThenCanceled.approve("CARD", NOW);
+        approvedThenCanceled.cancel(NOW.plusMinutes(1));
+        Payment canceledWithoutApproval = Payment.ready(101L, Money.of(20_000));
+        canceledWithoutApproval.cancel(NOW);
+        Payment failed = Payment.ready(102L, Money.of(20_000));
+        failed.fail(PaymentFailureReason.ORDER_CANCELED, null, null);
+
+        assertThat(approvedThenCanceled.wasApproved()).isTrue();
+        assertThat(canceledWithoutApproval.wasApproved()).isFalse();
+        assertThat(failed.wasApproved()).isFalse();
+    }
+
+    @Test
     @DisplayName("승인된 결제 건만 환불을 요청할 수 있다")
     void validateRefundable() {
         Payment approved = Payment.ready(100L, Money.of(20_000));
