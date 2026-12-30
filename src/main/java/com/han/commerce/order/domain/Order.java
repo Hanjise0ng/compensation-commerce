@@ -139,12 +139,31 @@ public class Order extends BaseEntity {
         this.expiresAt = null;
     }
 
+    public void requestCancel() {
+        requireCancelableFrom(OrderStatus.PAID);
+        this.status = OrderStatus.CANCEL_REQUESTED;
+    }
+
+    public void completeCancel(LocalDateTime now) {
+        requireStatus(OrderStatus.CANCEL_REQUESTED);
+        this.status = OrderStatus.CANCELED;
+        this.canceledAt = now;
+    }
+
     public boolean isPending() {
         return status == OrderStatus.PENDING;
     }
 
     public boolean isPaying() {
         return status == OrderStatus.PAYING;
+    }
+
+    public boolean isPaid() {
+        return status == OrderStatus.PAID;
+    }
+
+    public boolean isCancelRequested() {
+        return status == OrderStatus.CANCEL_REQUESTED;
     }
 
     public boolean isCanceled() {
