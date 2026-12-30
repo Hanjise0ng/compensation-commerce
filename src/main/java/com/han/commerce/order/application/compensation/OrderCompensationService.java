@@ -63,7 +63,7 @@ public class OrderCompensationService {
             return TransitionOutcome.ALREADY_HANDLED;
         }
         RefundInfo refund = paymentService.getRefund(orderId);
-        order.fail(refund.reason());
+        order.fail(refund.reasonDescription());
         resourceReleaser.release(order);
         paymentService.completeCancel(orderId, canceledAt);
         saga.compensated(clockHolder.now());

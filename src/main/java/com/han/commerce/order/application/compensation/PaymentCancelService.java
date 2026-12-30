@@ -12,6 +12,7 @@ import com.han.commerce.order.domain.saga.OrderSaga;
 import com.han.commerce.order.domain.saga.OrderSagaRepository;
 import com.han.commerce.order.domain.saga.SagaType;
 import com.han.commerce.payment.application.PaymentService;
+import com.han.commerce.payment.application.dto.RefundCause;
 import com.han.commerce.payment.application.dto.RefundInfo;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,7 +39,7 @@ public class PaymentCancelService {
     }
 
     @Transactional
-    public TransitionOutcome request(SagaClaim claim, Long orderId, Money approvedAmount, String reason) {
+    public TransitionOutcome request(SagaClaim claim, Long orderId, Money approvedAmount, RefundCause cause) {
         lockOrder(orderId);
         OrderSaga saga = sagaRepository.findByTypeAndOrderIdForUpdate(SagaType.PAYMENT, orderId)
                 .orElseThrow(() -> new DomainException(ErrorCode.SAGA_NOT_FOUND));
@@ -47,8 +48,8 @@ public class PaymentCancelService {
         }
         LocalDateTime now = clockHolder.now();
 
-        saga.startCompensation(reason, now);
-        paymentService.requestRefund(orderId, saga.getPaymentKey(), approvedAmount, reason, now);
+        saga.startCompensation(cause.description(), now);
+        paymentService.requestRefund(orderId, saga.getPaymentKey(), approvedAmount, cause, now);
         return TransitionOutcome.APPLIED;
     }
 
@@ -61,7 +62,7 @@ public class PaymentCancelService {
         }
         RefundInfo refund = paymentService.getRefund(saga.getOrderId());
         return Optional.of(new CancelTarget(saga.getOrderId(), refund.paymentKey(),
-                refund.amount(), refund.reason()));
+                refund.amount(), refund.reasonDescription()));
     }
 
     private void lockOrder(Long orderId) {

@@ -29,7 +29,10 @@ public class Refund extends BaseEntity {
     @Embedded
     private Money amount;
 
-    private String reason;
+    @Enumerated(EnumType.STRING)
+    private RefundReason reason;
+
+    private String reasonDetail;
 
     @Enumerated(EnumType.STRING)
     private RefundStatus status;
@@ -41,15 +44,21 @@ public class Refund extends BaseEntity {
     protected Refund() {
     }
 
-    public static Refund request(Long orderId, String paymentKey, Money amount, String reason, LocalDateTime now) {
+    public static Refund request(Long orderId, String paymentKey, Money amount,
+                                 RefundReason reason, String reasonDetail, LocalDateTime now) {
         Refund refund = new Refund();
         refund.orderId = orderId;
         refund.paymentKey = paymentKey;
         refund.amount = amount;
         refund.reason = reason;
+        refund.reasonDetail = reasonDetail;
         refund.status = RefundStatus.REQUESTED;
         refund.requestedAt = now;
         return refund;
+    }
+
+    public String describeReason() {
+        return reason.describe(reasonDetail);
     }
 
     public void complete(LocalDateTime now) {
@@ -76,8 +85,12 @@ public class Refund extends BaseEntity {
         return amount;
     }
 
-    public String getReason() {
+    public RefundReason getReason() {
         return reason;
+    }
+
+    public String getReasonDetail() {
+        return reasonDetail;
     }
 
     public RefundStatus getStatus() {

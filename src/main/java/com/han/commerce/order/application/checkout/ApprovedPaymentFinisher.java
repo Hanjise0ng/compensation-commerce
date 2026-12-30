@@ -4,6 +4,7 @@ import com.han.commerce.common.domain.error.DomainException;
 import com.han.commerce.order.application.compensation.PaymentCancelService;
 import com.han.commerce.order.application.saga.dto.SagaStepOutcome;
 import com.han.commerce.order.application.saga.dto.SagaClaim;
+import com.han.commerce.payment.application.dto.RefundCause;
 import com.han.commerce.payment.application.port.result.Approved;
 import org.springframework.stereotype.Component;
 
@@ -31,8 +32,8 @@ public class ApprovedPaymentFinisher {
 
     private SagaStepOutcome requestCancel(SagaClaim claim, Long orderId, Approved approved,
                                           DomainException ruleViolation) {
-        String reason = "주문 확정 실패: " + ruleViolation.getErrorCode().name();
-        return switch (cancelService.request(claim, orderId, approved.approvedAmount(), reason)) {
+        RefundCause cause = RefundCause.confirmFailed(ruleViolation.getErrorCode());
+        return switch (cancelService.request(claim, orderId, approved.approvedAmount(), cause)) {
             case APPLIED -> SagaStepOutcome.CANCEL_REQUESTED;
             case ALREADY_HANDLED -> SagaStepOutcome.SKIPPED;
         };
